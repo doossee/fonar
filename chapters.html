@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мир с нуля</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --spark:#ffc93c; --ink:#fff; --panel:rgba(20,20,26,.78); --on:#fff; --onInk:#0b0b0f; --rule:rgba(255,255,255,.28) }
+:root[data-style=blueprint] { --panel:rgba(10,38,96,.82) }
+:root[data-style=clay] { --spark:#b3401f; --ink:#1d3135; --panel:rgba(255,255,255,.82); --on:#1d3135; --onInk:#fff; --rule:rgba(29,49,53,.3) }
+* { box-sizing:border-box }
+body { margin:0; overflow:hidden; color:var(--ink); font:500 15px/1.35 ui-rounded, "SF Pro Rounded", system-ui, sans-serif }
+#view { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none }
+.bar { position:fixed; left:16px; right:16px; display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; pointer-events:none }
+.bar > * { pointer-events:auto }
+#top { top:16px; justify-content:space-between }
+#bottom { bottom:16px; justify-content:center }
+.group { display:flex; align-items:center; gap:4px; padding:4px; border-radius:12px; background:var(--panel) }
+.group > span { padding:0 8px }
+button { font:inherit; color:inherit; background:none; border:0; border-radius:9px; min-height:38px; padding:0 13px; cursor:pointer; white-space:nowrap }
+button:hover { background:var(--rule) }
+button[aria-pressed=true] { background:var(--on); color:var(--onInk) }
+button:disabled { opacity:.45; cursor:default; background:none }
+:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+#task { position:fixed; top:84px; left:16px; right:16px; margin:0 auto; max-width:36ch; text-align:center; font-size:22px; font-weight:600; text-wrap:balance; pointer-events:none }
+[hidden] { display:none !important }
+#card { position:fixed; top:76px; left:16px; right:16px; margin:0 auto; max-width:560px; padding:22px 24px; text-align:center; border-radius:18px; background:var(--panel) }
+#card h1 { margin:0; font-size:23px; line-height:1.25; text-wrap:balance }
+#card p { margin:12px 0 0 }
+#card p:empty { display:none }
+#cardFormula { font-size:20px; font-weight:600; color:var(--spark); font-variant-numeric:tabular-nums }
+#cardButtons { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:18px }
+#cardButtons button, .main { background:var(--on); color:var(--onInk) }
+#cardButtons button:hover, .main:hover { background:var(--spark); color:#0b0b0f }
+#mu, #tilt, #gravity, #throwSpeed { width:150px; accent-color:var(--on) }
+#gravityValue { min-width:6.5em }
+#arrows { padding:0 }
+#muValue, #tiltValue, #gravityValue, #speedValue { font-variant-numeric:tabular-nums; min-width:4ch }
+.tag { padding:2px 8px; border-radius:7px; background:var(--panel); position:fixed; left:0; top:0; pointer-events:none; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap }
+@media (max-width:700px) { #task { top:76px; font-size:19px } .bar { gap:8px } button { padding:0 9px } #mu, #tilt, #gravity, #throwSpeed { width:96px } #bottom .group { flex-wrap:wrap; justify-content:center } #card { padding:18px 16px } #bottom { left:8px; right:8px } #bottom .group { font-size:14px } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="bar" id="top">
+  <div class="group" id="chapters" role="group" aria-label="Главы"></div>
+  <div class="group"><button id="sound">Звук включён</button></div>
+</div>
+<p id="task" aria-live="polite"></p>
+<section id="card" aria-live="polite" hidden>
+  <h1 id="cardTitle"></h1>
+  <p id="cardFormula"></p>
+  <p id="cardNote"></p>
+  <div id="cardButtons"></div>
+</section>
+<div class="tag" id="speed" hidden></div>
+<div class="tag" id="friction" hidden></div>
+<div class="tag" id="pull" hidden></div>
+<div class="tag" id="drop0" hidden></div>
+<div class="tag" id="drop1" hidden></div>
+<div class="bar" id="bottom">
+  <div class="group" id="move">
+    <span id="arrows"><button id="left" aria-label="Идти влево">←</button><button id="right" aria-label="Идти вправо">→</button></span>
+    <button id="jump">Прыгнуть</button>
+    <button id="act">Бросить мяч</button>
+    <button id="restart">Заново</button>
+  </div>
+  <div class="group" id="frictionPanel">
+    <span><label for="mu">Трение</label></span>
+    <input id="mu" type="range" min="0" max="1" step="0.01">
+    <span id="muValue"></span>
+    <button id="release" class="main">Отпустить</button>
+  </div>
+  <div class="group" id="tiltPanel">
+    <span><label for="tilt">Наклон</label></span>
+    <input id="tilt" type="range" min="0" max="35" step="1">
+    <span id="tiltValue"></span>
+  </div>
+  <div class="group" id="gravityPanel">
+    <span><label for="gravity">Гравитация</label></span>
+    <input id="gravity" type="range" min="0" max="25" step="0.1">
+    <span id="gravityValue"></span>
+  </div>
+  <div class="group" id="launchPanel">
+    <span><label for="throwSpeed">Скорость броска</label></span>
+    <input id="throwSpeed" type="range" min="2" max="12" step="0.1" value="4">
+    <span id="speedValue"></span>
+    <button id="launch" class="main">Бросить</button>
+  </div>
+</div>
+<script type="module" src="/src/chapters/main.js"></script>
+</body>
+</html>

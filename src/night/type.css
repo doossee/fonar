@@ -1,0 +1,6 @@
+/* Two typefaces. The voice is a cut antiqua: whatever the game says, and the numbers cast in iron.
+   The hand is whatever is written by hand: chalk over the world, ink in the notebook. */
+@import '@fontsource/piazzolla/500.css';
+@import '@fontsource/piazzolla/700.css';
+@import '@fontsource/piazzolla/800.css';
+@import '@fontsource/caveat/700.css';
