@@ -1,3 +1,4 @@
+import { AT } from '../way.js'
 import { TAU } from '../units.js'
 import { mix, mod, smooth } from './ease.js'
 import { canvas, HEIGHT } from './forest.js'
@@ -8,7 +9,7 @@ const INK = '#3c4442'
 const STRIDE = 1.2
 const PACE = 1.3
 // Where it grazes, its distance and its size: like those of a layer of the forest.
-const PLACE = 4.4
+const PLACE = AT.crate + 8.4
 const DEPTH = 0.33
 const FLOOR = 726
 const METRE = 74

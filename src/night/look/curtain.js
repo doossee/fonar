@@ -1,5 +1,6 @@
 import { HEIGHT, KINDS, canvas, limb, soften, tree } from './forest.js'
 import { random } from './parts.js'
+import { AT } from '../way.js'
 
 // Dark shapes right in front of the camera, out of focus. They pass faster than the path and stand only between the
 // puzzles, where nothing has to be read. HEIGHT units fill the screen from top to bottom; a picture has MARGIN units more
@@ -59,7 +60,7 @@ const SHAPES = {
 }
 // `x` and `top` are the place in the world and the level of the path there.
 const PLACES = [
-  ['boughs', -76.4, 0], ['boughs', -13, 2.7], ['trunk', -9.6, 0], ['trunk', 103.5, 3.4],
+  ['boughs', AT.belts + 9.6, 0], ['boughs', AT.forest + 6, 2.7], ['trunk', AT.forest + 9.4, 0], ['trunk', AT.slope + 21.3, 3.4],
 ]
 
 function paint({ wide, blur, draw }, seed) {

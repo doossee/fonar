@@ -79,3 +79,8 @@ export const outlineOfThing = ({ shape, size }, { x, y, angle }) => {
   if (shape === 'ball') return Array.from({ length: 12 }, (_, i) => [x + Math.cos((i / 12) * TAU) * half, y + Math.sin((i / 12) * TAU) * half])
   return [[-half, -half], [half, -half], [half, half], [-half, half]].map(([px, py]) => [x + px * c - py * s, y + px * s + py * c])
 }
+// The outline of a slab at a pose, `half` as wide as it is and `h` high.
+export const bar = ({ x, y, angle }, half, h) => outlineOfThing({ shape: 'box', size: 1 }, { x: 0, y: 0, angle: 0 }).map(([px, py]) => {
+  const [a, b] = [px * 2 * half, py * h], [c, s] = [Math.cos(angle), Math.sin(angle)]
+  return [x + a * c - b * s, y + a * s + b * c]
+})

@@ -4,7 +4,7 @@ import { INK, rgba } from './parts.js'
 export const FLAME = 0.19
 export const CORD = 0.17
 
-const path = (draw) => {
+export const path = (draw) => {
   const p = new Path2D()
   draw(p)
   return p

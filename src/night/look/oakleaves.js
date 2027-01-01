@@ -1,5 +1,4 @@
 import { TAU } from '../units.js'
-import { floorAt } from './air.js'
 import { clamp, smooth } from './ease.js'
 import { INK, random, wind } from './parts.js'
 import { tube } from './outline.js'
@@ -59,9 +58,10 @@ function drawLeaf(pen, { x, y, angle, size }, open, alpha = 1) {
 }
 // Two leaves come loose when somebody rushes past, `shaken` seconds ago: they sail down to the bank and lie there for a while.
 const LOOSE = [{ x: 159.05, y: 6.35, after: 0.15, drift: 0.13, phase: 0.6 }, { x: 159.35, y: 6.3, after: 0.6, drift: 0.2, phase: 2.9 }]
-export function drawLoose(pen, shaken) {
+// `lies` is the height of the bank on which they come down.
+export function drawLoose(pen, shaken, lies) {
   for (const { x: x0, y: y0, after, drift, phase } of LOOSE) {
-    const t = shaken - after, floor = floorAt(x0 - 1) + 0.012, falls = (y0 - floor) / 0.62 + 0.4
+    const t = shaken - after, floor = lies + 0.012, falls = (y0 - floor) / 0.62 + 0.4
     if (t < 0 || t > falls + 4) continue
     const u = Math.min(t, falls), loose = smooth(u / 0.9) * smooth((falls - u) / 0.5), beat = u * 2.9 + phase
     const leaf = {

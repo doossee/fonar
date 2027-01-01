@@ -8,6 +8,8 @@ import { pathOf } from './shapes.js'
 
 // The bough of the oak over the shaft: [−x, y of its middle, thickness] from the trunk to the tip. Where the hands go its underside
 // is level, and over the cliff it rises, so that there is room under it for whoever stands there.
+// The oak is built in metres of its own: there the axis of the drum stands at AXIS.
+export const AXIS = 159.95
 const HANDS = DRUM.low + DRUM.bough + 1.13
 const level = (x, thick) => [-x, HANDS + thick / 2, thick]
 const BOUGH = [
@@ -19,13 +21,13 @@ export const GIVE = 0.045
 // A bough bends most where its load hangs far out; beyond the load it stays straight.
 function sag(x, load) {
   const far = Math.max(0, FOOT - x), arm = FOOT - load
-  return ((far < arm ? far * far * (3 * arm - far) : arm * arm * (3 * far - arm)) / 2) * (GIVE / (FOOT - DRUM.x) ** 3)
+  return ((far < arm ? far * far * (3 * arm - far) : arm * arm * (3 * far - arm)) / 2) * (GIVE / (FOOT - AXIS) ** 3)
 }
 // Without a load it lies as much higher as it gives way under the hands, so that these always hold it at one height.
 const COUNT = 60, HEEL = 163.35, TIP = 159.1
 const REST = steps(HEEL, TIP, COUNT).map((x) => {
   const [y, w] = along(BOUGH, -x)
-  return { x, y: y + sag(x, Math.max(x, DRUM.x)), w }
+  return { x, y: y + sag(x, Math.max(x, AXIS)), w }
 })
 export const placeOnBough = (x) => ((HEEL - x) / (HEEL - TIP)) * COUNT
 // Returns a function that tells where a place on the bough is: it is counted in steps from the trunk, and across in shares of
@@ -57,7 +59,7 @@ function dress(put) {
   }
 }
 // Where a place on the bough is as long as nothing hangs there, and where the bough comes out of the wood of the trunk.
-const boughAt = bent(DRUM.x, 0)
+const boughAt = bent(AXIS, 0)
 export const heel = { over: boughAt(HEEL_AT, top(HEEL_AT)), under: boughAt(HEEL_AT - 2, low(HEEL_AT - 2)) }
 const STILL = dress(boughAt)
 export const boughWith = (load, pull) => (Math.abs(pull) < 0.002 ? STILL : dress(bent(load, pull)))

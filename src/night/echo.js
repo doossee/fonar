@@ -1,10 +1,11 @@
-import { CART } from './cart.js'
+import { CART, railAt } from './cart.js'
+import { DROP } from './drop.js'
 import { createHum } from './hum.js'
+import { LOOKS } from './look/places/index.js'
 import { DRUM } from './drum.js'
 import { STAR } from './star.js'
 import { DT, G } from './units.js'
-import { BRIDGE, BRIDGE_LIMIT, DRUM_FLOOR, GROUND, PLAYER, area, waterAt } from './world.js'
-import { WAGONS } from './wagons.js'
+import { BRIDGE, BRIDGE_LIMIT, DRUM_FLOOR, GROUND, PLAYER, UPPER, area, waterAt } from './world.js'
 
 const RIGHT_ANGLE = Math.PI / 2
 // Where the claws of the crate's brake come down, in sizes of the crate from its middle.
@@ -25,9 +26,7 @@ function footOf({ body, shape, size }) {
 function slipOf(sim, { body, size }) {
   const { x, y } = body.translation(), low = y - size / 2
   const belt = sim.belts.find((b) => x > b.x0 && x < b.x1 && Math.abs(low - b.top) < 0.05)
-  const under = (w) => Math.abs(low - WAGONS.top) < 0.05 && Math.abs(x - w.translation().x) < WAGONS.half
-  const wagon = [sim.ownBody, sim.otherBody].find(under)
-  return body.linvel().x - (belt ? belt.speed : wagon ? wagon.linvel().x : 0)
+  return body.linvel().x - (belt?.speed ?? 0)
 }
 // The heaviest of all that is on the rope bridge or has just come to its edge.
 const heaviestOnBridge = ({ things, player }) => things.filter(({ body }) => {
@@ -35,16 +34,15 @@ const heaviestOnBridge = ({ things, player }) => things.filter(({ body }) => {
   return x > BRIDGE.x0 - 0.7 && x < BRIDGE.x1 + 0.7 && y > BRIDGE.top
 }).sort((a, b) => b.weight - a.weight)[0]?.body ?? player
 
-// Where iron strikes when a machine comes to its stop, and how fast. `rolled` are the speeds of the wagons before the blow.
+// Where iron strikes when a machine comes to its stop, and how fast.
 const BLOWS = {
-  cart: ({ cart }) => ({ x: CART.x + CART.wall + CART.half - 0.06, y: CART.top - CART.h / 2, v: cart.last.hit }),
-  push: ({ ownBody }, { own }) => ({ x: ownBody.translation().x + WAGONS.half + 0.05, y: WAGONS.top - 0.11, v: own }),
+  cart: ({ cart }) => ({ x: CART.x + CART.wall + CART.half - 0.06, y: CART.top - CART.h / 2, v: cart.hit }),
 }
 
 // What the world answers when something moves in it: dust, splashes, splinters, sparks and the sounds that belong to them.
 export function createEcho(fx, audio) {
   const hum = createHum(audio)
-  let falling, wet, rolled, board
+  let falling, wet, board, tripped
 
   // Whatever dips its lower edge into the water of the pits throws it up and comes out wet. A board claps on it only once.
   function splash(sim) {
@@ -106,12 +104,16 @@ export function createEcho(fx, audio) {
       // A thing in free flight falls faster with every step and rubs against nothing.
       if (last.v - v < 0.1) loudest = Math.max(loudest, scrape(sim, thing))
     }
-    audio.setLoop('scrape', loudest)
+    return loudest
   }
   // The pads of the brake tear sparks from the rail as soon as they have come down on it: the faster, the more.
-  function grind({ cart: { state, brakeFrom, s, v } }) {
-    const touching = state === 'run' && brakeFrom !== null && s - brakeFrom > v * 0.3
-    if (touching) fx.glints(CART.x + s - 0.15, CART.railY + 0.14, Math.floor(v * 0.36 + Math.random()), v, v * 0.2)
+  // Returns how loud they squeal.
+  function grind({ cart }) {
+    const { state, braked, set, s, v } = cart, touching = state === 'run' && braked && s - set > v * 0.3
+    if (touching) fx.glints(railAt(cart, s) - 0.15, CART.railY + 0.14, Math.floor(v * 0.36 + Math.random()), v, v * 0.2)
+    if (state === 'run' && braked && !tripped) audio.play('trips')
+    tripped = braked
+    return touching ? clip(v / 7) * 0.4 : 0
   }
   // Every board that takes over the load creaks and lets some crumbs fall, the more the nearer the load is to the limit.
   function creak({ bridgeLoad, player }) {
@@ -138,9 +140,10 @@ export function createEcho(fx, audio) {
   const ANSWERS = {
     jump: (sim, { x, y }) => fx.puff(x, y - 0.55, 4, 0.8),
     break: snap,
-    stop: (sim) => strike(BLOWS[area(sim)]?.(sim, rolled) ?? { v: 0 }),
-    // The other wagon runs against a timber stop, there crumbs fall instead of sparks.
-    bell: (sim) => fx.crumbs(sim.otherBody.translation().x - WAGONS.half - 0.06, WAGONS.top - 0.1, rolled.other * 5, 0.05),
+    stop: (sim) => strike(BLOWS[area(sim)]?.(sim) ?? { v: 0 }),
+    down: ({ drop }) => fx.crumbs(DROP.x + drop.weight.x, UPPER + DROP.hopper, 8, 0.1),
+    strikes: ({ drop }) => fx.puff(DROP.x + drop.weight.x, UPPER, 9, 0.8, 0.15),
+    thud: () => fx.puff(DROP.x + DROP.stone, UPPER, 7, 0.6, 0.15),
     // Splinters of ice come off the pole.
     slide: ({ star }, { y }) => fx.crumbs(STAR.x + star.side * STAR.far, y, 7, 0.06),
     held: ({ star }, { y }) => fx.crumbs(STAR.x + star.side * STAR.far, y + 0.2, 4, 0.05),
@@ -155,12 +158,17 @@ export function createEcho(fx, audio) {
     begin() {
       falling = new Map()
       wet = new Map()
-      rolled = { own: 0, other: 0 }
       board = null
+      tripped = false
       hum.begin()
       fx.begin()
     },
-    react: (sim, event) => ANSWERS[event]?.(sim, sim.player.translation()),
+    react(sim, event) {
+      const p = sim.player.translation()
+      ANSWERS[event]?.(sim, p)
+      // Machines of two places may tell the same.
+      for (const { id, answers } of LOOKS) if ((sim.told[event] ?? id) === id) answers[event]?.(sim, p, fx)
+    },
     hush() {
       for (const name of ['scrape', 'belt', 'wheels', 'star']) audio.setLoop(name, 0)
     },
@@ -168,10 +176,8 @@ export function createEcho(fx, audio) {
     step(sim) {
       splash(sim)
       dry(sim)
-      things(sim)
-      grind(sim)
+      audio.setLoop('scrape', Math.max(things(sim), grind(sim)))
       creak(sim)
-      rolled = { own: sim.wagons.own.v, other: sim.wagons.other.v }
       for (const { x, y } of hum.step(sim, sim.player.translation().x)) fx.puff(x, y + 0.04, 6, 1)
     },
   }

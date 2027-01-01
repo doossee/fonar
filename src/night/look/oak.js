@@ -1,4 +1,6 @@
-import { boughWith } from './bough.js'
+import { DRUM } from '../drum.js'
+import { UPPER } from '../world.js'
+import { AXIS, boughWith } from './bough.js'
 import { DEEP, FINE } from './oakbark.js'
 import { BOX } from './oakcrown.js'
 import { drawGrowth, drawLoose } from './oakleaves.js'
@@ -21,11 +23,13 @@ function shineOnWood(pen) {
   g.fillStyle = light
   g.fill(WOOD)
 }
-// `load` is the place of the hands on the bough, `pull` how much of the weight hangs there, `shake` how much the leaves tremble;
-// `shaken` seconds ago somebody has rushed past.
-export function drawOak(pen, { load, pull, shake, shaken }, time) {
-  if (!pen.sees(158, 167.5)) return
-  const { g } = pen, bough = boughWith(load, pull)
+// `load` is how far from the axis of the drum the hands are on the bough, `pull` how much of the weight hangs there, `shake` how much
+// the leaves tremble; `shaken` seconds ago somebody has rushed past.
+export function drawOak(pen, hold, time) {
+  if (pen.sees(DRUM.x - 1.95, DRUM.x + 7.55)) pen.frame(DRUM.x - AXIS, 0, 0, () => drawTree(pen, hold, time))
+}
+function drawTree(pen, { load, pull, shake, shaken }, time) {
+  const { g } = pen, bough = boughWith(AXIS + load, pull)
   drawCrown(pen)
   g.fillStyle = g.strokeStyle = INK
   g.fill(WOOD)
@@ -44,5 +48,5 @@ export function drawOak(pen, { load, pull, shake, shaken }, time) {
   pen.edge(EDGES, 0.013)
   pen.edge(bough.edge, 0.011)
   drawGrowth(pen, bough.put, shake, time)
-  drawLoose(pen, shaken)
+  drawLoose(pen, shaken, UPPER)
 }

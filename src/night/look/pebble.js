@@ -1,10 +1,10 @@
 import { TAU } from '../units.js'
-import { STAR } from '../star.js'
+import { pebbleAt } from '../pebble.js'
 import { INK, random, rgba } from './parts.js'
 import { follow } from './shapes.js'
 import { cross, plus } from './vectors.js'
 
-// The pebble that goes round the star for ever, once in two seconds. A small stone with twenty broken faces: an icosahedron
+// The pebble that goes round the star for ever. A small stone with twenty broken faces: an icosahedron
 // whose corners lie at different depths. It tumbles, and the star lights the faces that are turned to it.
 const next = random(913), GOLD = (1 + Math.sqrt(5)) / 2
 const CORNERS = [
@@ -25,20 +25,29 @@ const TUMBLE = 2.3, TRAIL = 0.85, PALE = [236, 242, 240]
 // Crumbs that it has lost fly behind it on ways of their own.
 const CRUMBS = Array.from({ length: 6 }, (_, i) => ({ behind: 0.09 + i * 0.075 + next() * 0.05, out: (next() - 0.5) * 0.11, r: 0.011 - i * 0.0012 }))
 
-export const pebbleAt = (time) => {
-  const a = (time * TAU) / 2
-  return { a, x: Math.cos(a) * STAR.pebble, y: Math.sin(a) * STAR.pebble }
-}
-// All is drawn as it is seen from the star.
-export function drawPebble({ g }, time) {
-  const { a, x, y } = pebbleAt(time), trail = g.createConicGradient(a - TRAIL, 0, 0)
-  for (const [part, alpha] of [[0, 0], [0.6, 0.1], [1, 0.34]]) trail.addColorStop((part * TRAIL) / TAU, rgba(PALE, alpha))
+// All is drawn as it is seen from the star. It leaves a trail of light and loses crumbs.
+export function drawRound(pen, pebble, time) {
+  const { g } = pen, { a, x, y } = pebbleAt(pebble), { q: { r }, round } = pebble, trail = g.createConicGradient(a, 0, 0)
+  // Just out of the sling it has no long way behind it yet.
+  const long = Math.min(TRAIL, TAU / 4 - a) || 1e-3
+  for (const [part, alpha] of [[0, 0.34], [0.4, 0.1], [1, 0]]) trail.addColorStop((part * long) / TAU, rgba(PALE, alpha))
   g.strokeStyle = trail
   g.lineWidth = 0.034
   g.beginPath()
-  g.arc(0, 0, STAR.pebble, a - TRAIL, a)
+  g.arc(0, 0, r, a, a + long)
   g.stroke()
-  const c = Math.cos(time * TUMBLE), s = Math.sin(time * TUMBLE)
+  if (round > 0.3) {
+    g.fillStyle = INK
+    for (const { behind, out, r: size } of CRUMBS) {
+      g.beginPath()
+      g.arc(Math.cos(a + behind) * (r + out), Math.sin(a + behind) * (r + out), size, 0, TAU)
+      g.fill()
+    }
+  }
+  drawStone(pen, x, y, time)
+}
+export function drawStone({ g }, x, y, time) {
+  const far = Math.hypot(x, y) || 1, c = Math.cos(time * TUMBLE), s = Math.sin(time * TUMBLE)
   const corners = CORNERS.map(([u, v, w]) => {
     const across = u * c - w * s, deep = u * s + w * c
     return [x + across * 0.8 - v * 0.6, y + across * 0.6 + v * 0.8, deep]
@@ -48,7 +57,7 @@ export function drawPebble({ g }, time) {
     const [p, q, r] = face.map((i) => corners[i]), n = cross(plus(q, p, -1), plus(r, p, -1))
     if (n[2] < 0) return null
     follow(body, [p, q, r], true)
-    return -(n[0] * x + n[1] * y) / Math.hypot(...n) / STAR.pebble
+    return -(n[0] * x + n[1] * y) / Math.hypot(...n) / far
   })
   for (const { from, to, one, other } of EDGES) {
     const a = lit[one], b = lit[other]
@@ -58,11 +67,6 @@ export function drawPebble({ g }, time) {
     } else if (Math.max(a, b) > 0.35 && Math.abs(a - b) > 0.2) follow(ridges, [corners[from], corners[to]])
   }
   g.fillStyle = INK
-  for (const { behind, out, r } of CRUMBS) {
-    g.beginPath()
-    g.arc(Math.cos(a - behind) * (STAR.pebble + out), Math.sin(a - behind) * (STAR.pebble + out), r, 0, TAU)
-    g.fill()
-  }
   g.fill(body)
   g.strokeStyle = rgba(PALE, 0.95)
   g.lineWidth = 0.011

@@ -1,5 +1,4 @@
 import { G } from '../units.js'
-import { SLOPE } from '../slope.js'
 import { clamp } from './ease.js'
 import { INK } from './parts.js'
 import { BOULDER } from './boulder.js'
@@ -78,19 +77,7 @@ function drawStrap({ g }, points) {
   g.lineCap = 'butt'
 }
 
-// The shoe turns on its pin as the slope gets steeper. The slope runs through the middle of the underside of the block.
-function drawJoint(pen, { shoe, pin }, { lift }) {
-  const slope = Math.atan2(SLOPE.height, lift.foot)
-  pen.frame(0, -0.25, slope, () => {
-    const relief = reliefOf(pen, slope)
-    for (const layer of shoe.layers) drawLayer(pen, layer, relief)
-  })
-  pen.disc(...pin, 0.05)
-  pen.traceRing(...pin, 0.038, 0.01)
-  pen.bolts([pin], 0.015)
-}
-
-function drawThing(pen, thing, state, { x, y, angle }, { sim, time }) {
+function drawThing(pen, thing, state, { x, y, angle }, { time }) {
   const build = BUILDS[thing.id], relief = reliefOf(pen, angle), heavy = state.weight > 0.02
   build.layers.forEach((layer, i) => {
     drawLayer(pen, layer, relief)
@@ -100,11 +87,18 @@ function drawThing(pen, thing, state, { x, y, angle }, { sim, time }) {
     else drawSeams(pen, build, state, time)
   })
   if (build.mark) pen.engrave(build.mark.text, 0, build.mark.y, build.mark.size)
-  if (build.joint) drawJoint(pen, build.joint, sim)
-  if (build.tail) drawStrap(pen, strapOf(state, { x, y }, build.tail, thing.size / 2))
   if (build.claws || state.grip > 0.02) drawClaws(pen, build.claws ?? strangeClaws(thing), state)
 }
 
+// The parcel that a machine carries, with the loose end of its strap; `memory` keeps how that end moves.
+export function drawParcel(pen, { x, y, angle, size }, memory, time) {
+  const { layers, tail } = BOXES.cargo, relief = reliefOf(pen, angle)
+  Object.assign(memory, { dt: clamp(time - (memory.time ?? time), 0, 0.1), time })
+  pen.frame(x, y, angle, () => {
+    for (const layer of layers) drawLayer(pen, layer, relief)
+    drawStrap(pen, strapOf(memory, { x, y }, tail, size / 2))
+  })
+}
 export function drawThings(pen, stage) {
   const { sim, poses, near, time } = stage
   for (const thing of sim.things) {

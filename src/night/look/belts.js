@@ -2,48 +2,52 @@ import { TAU } from '../units.js'
 import { BELTS } from '../world.js'
 import { INK, LIGHT, random, rgba } from './parts.js'
 import { box } from './craft.js'
+import { mod } from './ease.js'
 import { pathOf } from './shapes.js'
 
 // A belt of wooden slats on two roller chains. Heights are measured from the running surface.
 const LINK = 0.1
 const PITCH = LINK * 2
 const TEETH = 12
-const SPROCKET = (TEETH * LINK) / TAU
+export const sprocketOf = (teeth) => (teeth * LINK) / TAU
+const SPROCKET = sprocketOf(TEETH)
 const CHAIN = 0.046
 const AXLE = -CHAIN - SPROCKET
-const HALF_TURN = Math.PI * SPROCKET
 const FLOOR = -0.54
 const IDLER = 0.056
 const END = 0.25
-const OVERHANG = 0.15
+const OVERHANG = 0.1
 
 // A place on the loop of the chain, `s` metres from the left drum along the upper run and round: x, y, direction.
-function onLoop({ left, right, run }, s) {
+function onLoop({ left, right, run, r }, s) {
+  const axle = -CHAIN - r, half = Math.PI * r
   if (s < run) return [left + s, -CHAIN, 0]
-  if (s < run + HALF_TURN) {
-    const a = (s - run) / SPROCKET
-    return [right + Math.sin(a) * SPROCKET, AXLE + Math.cos(a) * SPROCKET, -a]
+  if (s < run + half) {
+    const a = (s - run) / r
+    return [right + Math.sin(a) * r, axle + Math.cos(a) * r, -a]
   }
-  if (s < run * 2 + HALF_TURN) return [right - (s - run - HALF_TURN), AXLE - SPROCKET, Math.PI]
-  const a = (s - run * 2 - HALF_TURN) / SPROCKET
-  return [left - Math.sin(a) * SPROCKET, AXLE - Math.cos(a) * SPROCKET, Math.PI - a]
+  if (s < run * 2 + half) return [right - (s - run - half), axle - r, Math.PI]
+  const a = (s - run * 2 - half) / r
+  return [left - Math.sin(a) * r, axle - Math.cos(a) * r, Math.PI - a]
 }
-function loopPath(left, right) {
-  const path = new Path2D()
+function loopPath(left, right, r) {
+  const path = new Path2D(), axle = -CHAIN - r
   path.moveTo(left, -CHAIN)
   path.lineTo(right, -CHAIN)
-  path.arc(right, AXLE, SPROCKET, Math.PI / 2, -Math.PI / 2, true)
-  path.lineTo(left, AXLE - SPROCKET)
-  path.arc(left, AXLE, SPROCKET, -Math.PI / 2, -Math.PI * 1.5, true)
+  path.arc(right, axle, r, Math.PI / 2, -Math.PI / 2, true)
+  path.lineTo(left, axle - r)
+  path.arc(left, axle, r, -Math.PI / 2, -Math.PI * 1.5, true)
   return path
 }
+// The loop of a chain between two drums whose axles are at `left` and `right`, with sprockets of the radius `r`.
+export const loopOf = (left, right, r) => ({ left, right, r, axle: -CHAIN - r, run: right - left, total: (right - left) * 2 + TAU * r, loop: loopPath(left, right, r) })
 // Iron tongues that lead from the ground to the belt over the gap in front of the drum.
 const TOOTHED = [[-0.03, -0.17], [0.025, -0.17], [0.05, -0.045], [0.17, -0.016], [0.17, -0.007], [0.15, 0], [-0.03, 0]]
 const comb = (x, side) => TOOTHED.map(([a, b]) => [x + side * a, b])
 
-// Everything that stands still. The last belt ends over a pit, so its drum is seen against the mist there.
-function build({ id, x0, x1 }) {
-  const open = id === 'thrower', left = x0 + END, right = x1 - (open ? OVERHANG : END), run = right - left
+// Everything that stands still. A raised belt stands on trestles and ends in the open.
+function build({ x0, x1, raised }) {
+  const left = x0 + END, right = x1 - (raised ? OVERHANG : END)
   const plates = [], idlers = [], legs = []
   for (let x = x0 + 0.75; x < x1 - 0.4; x += 1) {
     plates.push(x)
@@ -51,14 +55,13 @@ function build({ id, x0, x1 }) {
   }
   for (let x = x0 + 1.25; x < x1 - 0.5; x += 2) legs.push(x)
   const beam = box((x0 + right) / 2, AXLE, right - x0, 0.075), blocks = [left, right].map((x) => box(x, AXLE, 0.13, 0.115))
-  const solid = [beam, ...blocks, ...plates.map((x) => box(x, AXLE, 0.3, 0.25)), comb(x0, 1), ...idlers.map((x) => box(x, AXLE + 0.07, 0.022, 0.1))]
-  if (open) solid.push([[right - 0.03, AXLE], [right + 0.03, AXLE], [right - 0.33, FLOOR], [right - 0.42, FLOOR]])
-  else solid.push(comb(x1, -1))
+  const solid = [beam, ...blocks, ...plates.map((x) => box(x, AXLE, 0.3, 0.25)), ...idlers.map((x) => box(x, AXLE + 0.07, 0.022, 0.1))]
+  if (!raised) solid.push(comb(x0, 1), comb(x1, -1))
   const inset = plates.map((x) => box(x, AXLE, 0.262, 0.212)).map((points) => [...points, points[0]])
   const stops = [left + 0.09, ...plates.flatMap((x) => [x - 0.16, x + 0.16]), right - 0.09]
   const between = stops.flatMap((x, i) => (i % 2 ? [] : [[x, stops[i + 1]]]))
   return {
-    x0, x1, open, left, right, run, plates, idlers, legs, total: run * 2 + HALF_TURN * 2, loop: loopPath(left, right), solid: pathOf(solid, true),
+    x0, x1, plates, idlers, legs, ...loopOf(left, right, SPROCKET), solid: pathOf(solid, true),
     lines: pathOf([...inset, ...between.flatMap(([a, b]) => [AXLE + 0.025, AXLE - 0.025].map((y) => [[a, y], [b, y]]))]),
     bolts: [...plates.flatMap((x) => box(x, AXLE, 0.225, 0.178)), ...[left, right].flatMap((x) => box(x, AXLE, 0.094, 0.08))],
   }
@@ -72,7 +75,7 @@ const SLATS = Array.from({ length: 15 }, (_, i) => {
   const wood = [[-half, inner], [-half, CHAIN - 0.006], [-half + 0.008, CHAIN], ...strap, [half - 0.008, CHAIN], [half, CHAIN - 0.006], [half, inner]]
   return [...wood, [0.036, inner], [0.022, -0.008], [-0.022, -0.008], [-0.036, inner]]
 })
-function drawSlats(pen, shape, offset) {
+export function drawSlats(pen, shape, offset) {
   const { g } = pen, count = Math.round(shape.total / PITCH)
   g.fillStyle = INK
   g.beginPath()
@@ -90,7 +93,7 @@ function drawSlats(pen, shape, offset) {
   g.fill()
 }
 // Rollers of the chain and the light on the slats are dashes that run along with the belt.
-function drawChain(pen, { loop, left, right }, offset) {
+export function drawChain(pen, { loop, left, right }, offset) {
   const { g } = pen, upper = (y) => [[left - 0.05, y], [right + 0.05, y]]
   g.strokeStyle = INK
   g.lineWidth = 0.012
@@ -133,24 +136,22 @@ function drawCog(pen, { r, path }, x, y, angle) {
   pen.traceRing(x, y, r * 0.72, 0.008)
   pen.traceRing(x, y, r * 0.26, 0.008)
 }
-function drawDrive(pen, { left }, offset) {
-  const turn = -offset / SPROCKET, x = left + WHEEL.r + PINION.r
+// `floor` is how far down its chain goes.
+export function drawDrive(pen, { left, axle, r }, offset, floor = FLOOR) {
+  const turn = -offset / r, x = left + WHEEL.r + PINION.r
   const pinion = Math.PI + Math.PI / PINION.teeth - (turn * WHEEL.teeth) / PINION.teeth
-  for (const s of [-1, 1]) pen.chain([[x + s * 0.05, AXLE], [x + s * 0.05, FLOOR]], -s * pinion * 0.05, 0.05)
-  pen.disc(x, AXLE, 0.05)
-  drawCog(pen, WHEEL, left, AXLE, turn)
-  drawCog(pen, PINION, x, AXLE, pinion)
+  for (const s of [-1, 1]) pen.chain([[x + s * 0.05, axle], [x + s * 0.05, floor]], -s * pinion * 0.05, 0.05)
+  pen.disc(x, axle, 0.05)
+  drawCog(pen, WHEEL, left, axle, turn)
+  drawCog(pen, PINION, x, axle, pinion)
 }
 
-function drawNiche(g, { x0, x1, open }) {
+function drawNiche(g, { x0, x1 }) {
   const niche = g.createLinearGradient(0, -0.1, 0, -0.55)
   niche.addColorStop(0, '#1b201f')
   niche.addColorStop(1, '#0a0d0d')
   g.fillStyle = niche
-  // The end drum of the last belt turns in the open above the pit; only its lower half has rock behind it.
-  const back = open ? x1 - 0.25 : x1 + 0.01
-  g.fillRect(x0 - 0.01, FLOOR, back - x0 + 0.02, -FLOOR - 0.04)
-  if (open) g.fillRect(back, FLOOR, x1 + 0.01 - back, 0.3)
+  g.fillRect(x0 - 0.01, FLOOR, x1 - x0 + 0.03, -FLOOR - 0.04)
 }
 // The green marks tell the direction, and that the belt runs at all.
 function drawChevrons(g, plates, side, strength) {
@@ -167,23 +168,34 @@ function drawChevrons(g, plates, side, strength) {
   g.stroke()
   g.shadowBlur = 0
 }
+// The slats, the chain, their wheels and the frame, in the frame of the running surface.
+function drawRunning(pen, shape, offset) {
+  const { g } = pen, { left, right, idlers } = shape
+  drawSlats(pen, shape, offset)
+  drawChain(pen, shape, offset)
+  for (const x of [left, right]) pen.wheel(x, AXLE, 0.166, Math.PI / 2 - offset / SPROCKET, { spokes: 4, rim: 0.2, hub: 0.26, teeth: TEETH })
+  for (const x of idlers) if (pen.sees(x, x)) pen.wheel(x, -CHAIN - 0.017 - IDLER, IDLER, -offset / IDLER, { spokes: 3 })
+  g.fillStyle = INK
+  g.fill(shape.solid)
+  pen.tracePath(shape.lines, 0.008)
+  pen.bolts(shape.bolts, 0.009)
+}
+// A belt on trestles: `draw(pen, offset)` in the frame of its running surface, `at(way)` is where something fixed to a slat is that lay
+// at the left drum when nothing had run yet: [x, y, angle]. `drum` is the middle of the left drum.
+export function raisedBelt(x0, x1) {
+  const shape = build({ x0, x1, raised: true })
+  return { draw: (pen, offset) => drawRunning(pen, shape, offset), at: (way) => onLoop(shape, mod(way, shape.total)), drum: { x: shape.left, y: AXLE }, end: { x: shape.right, y: AXLE } }
+}
 function drawBelt(pen, { top, offset: last, speed }, shape, strength, late) {
   const offset = last - speed * late
   pen.frame(0, top, 0, () => {
-    const { g } = pen, { left, right, plates, idlers, legs } = shape
+    const { g } = pen, { plates, legs } = shape
     drawNiche(g, shape)
     for (const x of legs) {
       pen.rect(x - 0.02, FLOOR, 0.04, 0.3)
       pen.rect(x - 0.06, FLOOR, 0.12, 0.06)
     }
-    drawSlats(pen, shape, offset)
-    drawChain(pen, shape, offset)
-    for (const x of [left, right]) pen.wheel(x, AXLE, 0.166, Math.PI / 2 - offset / SPROCKET, { spokes: 4, rim: 0.2, hub: 0.26, teeth: TEETH })
-    for (const x of idlers) if (pen.sees(x, x)) pen.wheel(x, -CHAIN - 0.017 - IDLER, IDLER, -offset / IDLER, { spokes: 3 })
-    g.fillStyle = INK
-    g.fill(shape.solid)
-    pen.tracePath(shape.lines, 0.008)
-    pen.bolts(shape.bolts, 0.009)
+    drawRunning(pen, shape, offset)
     drawDrive(pen, shape, offset)
     if (Math.abs(speed) > 0.05) drawChevrons(g, plates, Math.sign(speed), strength)
   })

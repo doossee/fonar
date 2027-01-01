@@ -10,6 +10,7 @@ import { createDeer } from './deer.js'
 import { EYE, createCurtain } from './curtain.js'
 import { createFall, forestLeft } from './fall.js'
 import { HORIZON, createHollows } from './hollow.js'
+import { eachRun } from './seams.js'
 
 // Tiles meet exactly on a pixel of the screen; an overlap or a gap would show as a thin line.
 const onPixel = (g, v) => Math.round(v * g.getTransform().a) / g.getTransform().a
@@ -94,7 +95,7 @@ const NEAREST = [
   ['birch', 4920, 38, 26], ['oak', 5290, 40, 29], ['pine', 6215, 62, 32], ['snag', 6640, 60, 35], ['oak', 6980, 62, 38],
 ]
 // Behind which of the layers the pictures of the fallen forest come.
-const FALLEN = [[], ['ridges', 'beyond', 'poles'], ['wrecks'], []]
+const FALLEN = [[], ['ridges', 'between', 'beyond', 'poles'], ['wrecks'], []]
 // As in the camera: this many metres fill the height of a screen that is wide enough.
 const TALL = 7.6
 // The near mist lies at the feet of the hero. But whoever flies round the star, rides down with the drum or is thrown up by it leaves
@@ -120,12 +121,12 @@ export function createBackdrop() {
       kinds: ['birch', 'pine', 'oak', 'birch', 'snag', 'pine', 'birch', 'oak', 'pine', 'birch', 'pine', 'oak', 'birch', 'pine'], width: 24, color: '#858d8b', blur: 3.6, sharp: 0.7,
       ground: 672, amp: 22, plants: [['bush', 13, 38], ['fern', 10, 34]],
     }) },
-    { depth: 0.25, start: 2349, images: grove(41, {
+    { depth: 0.25, parted: true, start: 2349, images: grove(41, {
       kinds: ['oak', 'pine', 'birch', 'oak', 'snag', 'birch', 'pine', 'oak'], width: 36, color: '#616967', blur: 1.7, sharp: 1.1,
       ground: 705, amp: 18, plants: [['bush', 8, 44], ['fern', 13, 44], ['grass', 16, 36], ['stump', 2, 40]], detail: true,
     }) },
     // The nearest trees are easy to tell apart, so it takes three tiles before one comes back.
-    { depth: 0.42, start: 5790, images: grove(67, {
+    { depth: 0.42, parted: true, start: 5790, images: grove(67, {
       trees: NEAREST, color: '#3f4645', blur: 0.7, sharp: 1.6,
       ground: 742, amp: 14, plants: [['fern', 11, 56], ['grass', 20, 44], ['bush', 4, 50], ['fallen', 2, 70], ['stump', 2, 48]], detail: true,
     }, 3) },
@@ -156,13 +157,28 @@ export function createBackdrop() {
       g.save()
       // On a narrow screen the path lies higher, and the forest with it.
       g.translate(0, lift)
-      layers.forEach(({ depth, start, images, stays = 0 }, i) => {
+      layers.forEach(({ depth, start, images, parted, stays = 0 }, i) => {
         const size = (h * 1.24) / HEIGHT, width = onPixel(g, TILE * size), y = Math.min(0, camera.y * scale * depth * 0.25 - h * 0.155)
-        const first = clearing(w, h) - start * size - (camera.x - REST) * scale * depth
-        let tile = Math.floor(-first / width)
-        g.globalAlpha = mix(stays, 1, forestLeft(camera.x, i))
-        if (g.globalAlpha > 0.004)
-          for (let x = onPixel(g, first + tile * width); x < w; x += width) g.drawImage(images[mod(tile++, images.length)], x, y, width, HEIGHT * size)
+        const first = clearing(w, h) - start * size - (camera.x - REST) * scale * depth, left = mix(stays, 1, forestLeft(camera.x, i))
+        // A row of trees between two places on the screen.
+        const row = (begins, from, to) => {
+          let tile = Math.floor((from - begins) / width)
+          for (let x = onPixel(g, begins + tile * width); x < to; x += width) g.drawImage(images[mod(tile++, images.length)], x, y, width, HEIGHT * size)
+        }
+        g.globalAlpha = left
+        if (left > 0.004 && !parted) row(first, 0, w)
+        if (left > 0.004 && parted) eachRun((x) => w / 2 + (x - camera.x) * scale * depth, w, scale, (moved, a, b, power) => {
+          const from = onPixel(g, Math.max(0, a)), to = onPixel(g, Math.min(w, b)), begins = first + moved * scale * depth
+          if (to <= from) return
+          g.globalAlpha = left * power
+          if (from <= 0 && to >= w) return row(begins, 0, w)
+          g.save()
+          g.beginPath()
+          g.rect(from, -h, to - from, h * 3)
+          g.clip()
+          row(begins, from, to)
+          g.restore()
+        })
         g.globalAlpha = 1
         // What the star has laid down keeps its own height over the path.
         g.translate(0, -lift)

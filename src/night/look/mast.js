@@ -7,7 +7,7 @@ import { grain, hewn, part, stamp, stone } from './tackle.js'
 // Two masts stand on the banks. The arm of each reaches over the pit and carries an iron pole on an insulator, and a pin for
 // the wire. As in `rig.js`, x goes away from the star and y up from it.
 // They stand so far from the pit that the child who comes back from the pole has room before them.
-const MAST = { x: 5.75, top: ARM.y + 0.72, band: ARM.y - 1.51 }, PEG = { x: 6.85, y: GROUND + 0.14 }
+export const MAST = { x: 5.75, top: ARM.y + 0.6, band: ARM.y - 1.51 }, PEG = { x: 6.85, y: GROUND + 0.14 }
 
 const bar = ([x0, y0], [x1, y1], w, w1 = w) => {
   const d = Math.hypot(x1 - x0, y1 - y0), nx = (y1 - y0) / d / 2, ny = (x0 - x1) / d / 2

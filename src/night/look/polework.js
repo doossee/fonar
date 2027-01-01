@@ -1,5 +1,5 @@
 import { STAR } from '../star.js'
-import { TAU } from '../units.js'
+import { G, TAU } from '../units.js'
 import { clamp, mix, smooth } from './ease.js'
 import { through } from './flow.js'
 import { back } from './pose.js'
@@ -54,7 +54,7 @@ const LEAP = [[0, -0.004, -0.062, 0.02, 0.07, 0.02], [0.27, -0.005, -0.15, 0.32,
 const LEAP_HANDS = [[[0, 0.23, -0.155], [0.25, 0.17, -0.18], [0.55, 0.22, -0.06]], [[0, 0.02, -0.285], [0.3, 0.16, -0.22], [0.6, 0.27, 0.02]]]
 const GRAB = 0.34
 function grab({ pole: [bar], star, up, comes: { left, then } }, { acting, yaw }) {
-  const dir = Math.sign(bar), s = 1 - left / GRAB, ends = then.y / MARK, holds = handsAt(bar, dir, ends, (ends - up) * MARK)
+  const dir = Math.sign(bar), s = 1 - left / GRAB, ends = (then.y - then.base) / MARK, holds = handsAt(bar, dir, ends, (ends - up) * MARK)
   const faces = Math.cos(yaw) * dir > 0
   const leaps = LEAP_HANDS.map((rows) => ({ of: 'leap', free: drawnIn(through(s, rows), yaw), within: 0.14 }))
   const hands = holds.map((hold, i) => ((faces && s > (i ? 0.3 : 0.4)) || !acting.stood ? { ...hold, within: 0.18 } : leaps[i]))
@@ -77,6 +77,14 @@ function hold({ up, pole: [bar], star, v }, { time }) {
   return { pose, hands: handsAt(bar, dir, up), feet: clamped(bar, dir, feetAt(up)), within: 0.2, soft: 1 }
 }
 
+// One hand takes the cord and draws it down, the other holds the pole.
+function tug(frame, child) {
+  const figure = hold(frame, child), { cord: [x, y], pole: [bar] } = frame, dir = Math.sign(bar), drawn = 0.16 * smooth((child.acting.time - 0.14) / 0.14)
+  const free = isOdd(frame.up) ? 0 : 1
+  figure.pose = { ...figure.pose, lean: figure.pose.lean + 0.12, nod: mix(figure.pose.nod, -0.1, 0.7) }
+  figure.hands = figure.hands.map((hand, i) => (i === free ? { of: 'cord', at: [x - dir * 0.02, y - drawn], palm: [0.4, 1], fist: 1, within: 0.13 } : hand))
+  return figure
+}
 // The hands stay as they are while the bar runs through them, half open, until its end.
 function sliding(bar, dir, start) {
   const upper = isOdd(start) ? 1 : 0
@@ -109,7 +117,7 @@ function floating({ star }, { time, yaw }) {
 }
 function flight(frame, child) {
   const { pole: [bar, end], start, comes } = frame, { from, time } = child.acting, figure = floating(frame, child)
-  if (comes?.what === 'caught') return reach(frame, figure)
+  if (comes?.what === 'caught' || comes?.what === 'flewby') return reach(frame, figure)
   if (comes?.what === 'burns') return { ...figure, ...shielded(child, smooth(1.1 - comes.left / 0.6)), within: 0.4 }
   if (time < 0.2) figure.hands = sliding(bar, Math.sign(from.pole[0]), start).map((hand, i) => (hand.at[1] > end + 0.02 ? hand : figure.hands[i]))
   return figure
@@ -120,7 +128,7 @@ const taken = (bar, dir, mark, time) => [0, 1].map((i) => {
   const upper = i === (isOdd(mark) ? 1 : 0), down = smooth((time - (upper ? 0.05 : 0.1)) / 0.32)
   return grip(bar, dir, upper ? mix(0.51, LOW + MARK, down) : mix(0.43, LOW, down), { of: 'catch', palm: [mix(0.4, 1, down), mix(1, 0.3, down)], fist: i ? 0.7 : 1, within: 0.12 })
 })
-const restOf = ({ y, vy, slows }) => (y - vy ** 2 / (2 * slows)) / MARK
+const restOf = ({ vy, y }) => (y + vy ** 2 / (2 * G)) / MARK
 function reach({ pole: [bar, end], comes: { left, then } }, figure) {
   // On the way back round the star the pole goes by first, and nobody can take it behind their back.
   const dir = -Math.sign(then.x), ahead = bar * dir > -0.12, near = taken(bar, dir, restOf(then), 0), hands = near.map((hand, i) => {
@@ -130,7 +138,7 @@ function reach({ pole: [bar, end], comes: { left, then } }, figure) {
   return { ...figure, pose: { ...figure.pose, nod: mix(figure.pose.nod, -0.5, smooth(1 - left / 0.5)) }, hands }
 }
 function catching({ pole: [bar], up, side, comes }, { acting }) {
-  const dir = -side, ends = comes ? comes.then.y / MARK : up
+  const dir = -side, ends = comes ? (comes.then.y - comes.then.base) / MARK : up
   const hands = comes && comes.left < 0.08 ? handsAt(bar, dir, ends, (ends - up) * MARK).map((hand) => ({ ...hand, within: 0.14 })) : taken(bar, dir, ends, acting.time)
   const swings = [{ of: 'swing', ankle: [dir * 0.27, -0.33], pitch: -0.4, within: 0.25 }, { of: 'swing', ankle: [dir * 0.2, -0.41], pitch: -0.7, within: 0.28 }]
   const feet = acting.time < 0.16 ? swings : clamped(bar, dir, [0, 0], { of: 'catch', within: 0.25 })
@@ -197,4 +205,4 @@ function gone(frame, child) {
   return frame.why === 'hits' ? struck(frame, child) : floating(frame, child)
 }
 
-export const POLEWORK = { grab, hold, slide, flight, catch: catching, hop, gone }
+export const POLEWORK = { grab, hold, tug, slide, flight, catch: catching, hop, gone }

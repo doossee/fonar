@@ -1,7 +1,9 @@
 import { area, LOG } from '../world.js'
 import { nearMachine } from '../sim.js'
+import { sits } from '../star.js'
 import { TAU } from '../units.js'
 import { fraction } from './ease.js'
+import { lookOf } from './places/index.js'
 import { rgba, rough } from './parts.js'
 
 const KEY = 0.2, ARROWS = { '←': [-1, 0], '→': [1, 0], '↑': [0, 1] }
@@ -25,22 +27,31 @@ function keycap(g, chalk, x, y, label, alpha) {
   else chalk.text(x, y, label, { size: 0.26 })
   g.restore()
 }
+const waitsForCord = ({ star, tasks }) => sits(star) && star.side < 0 && tasks.star.state === 'set'
 // Whether the button of the lantern is what the hero has to learn now.
 export function callsLantern({ sim, near, learned }) {
-  if (sim.star.state === 'hold') return learned.climb && !learned.slide
+  if (sim.star.state === 'hold') return waitsForCord(sim) && !learned.slide
   const machine = nearMachine(sim)
   return machine ? !learned[machine] : !learned.use && !!near?.gifts.length
 }
-// The key for what the hero has not done yet, over their head. `raised` leaves room for the numbers of the lens.
+// The key for what the hero has not done yet, over their head. `raised` leaves room for the numbers of the lens, and
+// at the irons their sum stands under it.
 export function drawKeys(g, chalk, { sim, near, time, learned, raised }, p) {
-  const pulse = 0.85 + Math.sin(time * 3) * 0.15, y = p.y + (raised && area(sim) === 'belts' && learned.walk ? 1.6 : 1.25), calls = callsLantern({ sim, near, learned })
+  const pulse = 0.85 + Math.sin(time * 3) * 0.15, y = p.y + (sim.beside ? 2.15 : raised && area(sim) === 'belts' && learned.walk ? 1.6 : 1.25), calls = callsLantern({ sim, near, learned })
   const show = (x, height, label) => keycap(g, chalk, x, height, label, pulse)
   if (!learned.walk && time > 1.5) {
     show(p.x - 0.26, p.y + 1.25, '←')
     show(p.x + 0.26, p.y + 1.25, '→')
-  } else if (sim.star.state === 'hold' && !(learned.climb && learned.slide)) {
-    if (!learned.climb) show(p.x - 0.26, y, '↑')
-    show(p.x + 0.26, y, 'E')
+  } else if (sim.star.state === 'hold') {
+    // Beside the hands, for over the head they would lie on the pole. On the other pole the arrow leads down to the bank.
+    if (sim.star.rest === null) show(p.x + 0.62, p.y + 0.3, '→')
+    else if (calls) show(p.x - 1, p.y + 0.35, 'E')
+  } else if (sim.hold) {
+    if (!learned.notch) {
+      // A load that is led along hangs where the keys would stand: there they go beside the number.
+      const [far, up] = lookOf(sim.hold.id).leads ? [1.35, 1.35] : [0.75, 1.9]
+      for (const [way, label] of [[-far, '←'], [far, '→']]) show(p.x + way, p.y + up, label)
+    }
   } else if (calls) show(p.x, y, 'E')
   else if (!learned.jump && Math.abs(p.x - LOG.x) < 2) show(p.x, y, '↑')
 }

@@ -1,10 +1,11 @@
 import { G } from './units.js'
+import { AT } from './way.js'
 
 // A swing hung from a beam that something rocks sideways with a steady rhythm.
 // Its amplitude grows only when its own period meets the rhythm of the pushes.
 export const SWING = {
-  x: 114.6, pivotY: 4.7, half: 0.75, thickness: 0.16,
-  lengths: [2, 1.5, 4, 3.5, 3, 2.5], period: 3.5, sway: 0.2, damping: 0.1, crankX: 109.3,
+  x: AT.swing + 9.6, pivotY: 4.7, half: 0.75, thickness: 0.16,
+  lengths: [2, 1.5, 4, 3.5, 3, 2.5], period: 3.5, sway: 0.2, damping: 0.1, crankX: AT.swing + 4.3,
 }
 const OMEGA = (2 * Math.PI) / SWING.period
 

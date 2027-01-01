@@ -1,9 +1,8 @@
 import { TAU } from '../units.js'
-import { INK, LIGHT, rgba } from './parts.js'
+import { INK, LIGHT, blend, rgba } from './parts.js'
 import { follow, pathOf } from './shapes.js'
 
 const PIXELS = 150
-const mixColor = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
 const BLACK = [5, 6, 6]
 const breath = (time) => 0.96 + Math.sin(time * 1.4) * 0.04
 
@@ -57,7 +56,7 @@ export function drawClaws(pen, places, { grip, fold, near }) {
     shed(g, clawGlow, ...at([0, -0.09]), size)
   }
   g.globalAlpha = 1
-  g.fillStyle = grip > 0.02 ? rgba(mixColor(BLACK, LIGHT.grip, grip * (0.7 + near * 0.3)), 1) : INK
+  g.fillStyle = grip > 0.02 ? rgba(blend(BLACK, LIGHT.grip, grip * (0.7 + near * 0.3)), 1) : INK
   g.fill(path)
   if (grip < 0.98) pen.tracePath(path, 0.007, 0.55 * (1 - grip))
   g.fillStyle = INK

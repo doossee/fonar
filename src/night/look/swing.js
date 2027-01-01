@@ -1,3 +1,4 @@
+import { AT } from '../way.js'
 import { TAU } from '../units.js'
 import { UPPER } from '../world.js'
 import { SWING, beamShift } from '../swing.js'
@@ -6,7 +7,9 @@ import { grain, hewn, part, stamp, stone } from './tackle.js'
 import { arc, polar, rect } from './shapes.js'
 
 const { x: MIDDLE, pivotY: PIVOT, half: HALF, thickness: THICK, crankX: CRANK_X } = SWING
-const LEFT = 110.5, RIGHT = 119.6
+// Where two timbers of the beam are joined.
+const SCARF = AT.swing + 12.225
+const LEFT = AT.swing + 5.5, RIGHT = AT.swing + 14.6
 const BEAM = { y: 4.93, top: 5.005, h: 0.15 }
 const ROPE = 0.028
 // The rope is led like that of a tower crane: from the winch along the beam, down through the seat, up again and on to
@@ -30,8 +33,8 @@ const FRAME = part(({ shape, rod, line, ring, rivets }) => {
   shape(hewn([LEFT - 0.34, BEAM.y], [RIGHT + 0.32, BEAM.y], BEAM.h, BEAM.h, 5))
   line(...grain([LEFT - 0.3, BEAM.y], [RIGHT + 0.28, BEAM.y], BEAM.h, 7))
   // Two trees make the beam: they are cut slantwise, laid on each other and held by straps.
-  line([[116.98, BEAM.top], [117.03, BEAM.y + 0.03], [117.42, BEAM.y - 0.03], [117.47, BEAM.top - BEAM.h]])
-  for (const x of [116.96, 117.49]) {
+  line([[SCARF - 0.245, BEAM.top], [SCARF - 0.195, BEAM.y + 0.03], [SCARF + 0.195, BEAM.y - 0.03], [SCARF + 0.245, BEAM.top - BEAM.h]])
+  for (const x of [SCARF - 0.265, SCARF + 0.265]) {
     shape(rect(x - 0.03, BEAM.top - BEAM.h - 0.015, x + 0.03, BEAM.top + 0.012))
     rivets([[x, BEAM.y - 0.035], [x, BEAM.y + 0.035]])
   }

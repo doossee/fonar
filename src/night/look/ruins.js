@@ -1,3 +1,4 @@
+import { AT } from '../way.js'
 import { TAU } from '../units.js'
 import { HEIGHT } from './forest.js'
 import { beam, cut, paint, ring, shape } from './brush.js'
@@ -275,15 +276,15 @@ const LOOSE = {
   },
 }
 const PLACES = [
-  { ruin: 'mill', x: -72, shift: 0.1 },
-  { ruin: 'ropeway', x: -30, shift: 0.02 },
-  { ruin: 'tower', x: 2, shift: 0 },
-  { ruin: 'arches', x: 24, shift: 0 },
-  { ruin: 'station', x: 50, shift: 0 },
-  { ruin: 'crane', x: 78, shift: 0.04 },
-  { ruin: 'headframe', x: 96, shift: -0.27 },
-  { ruin: 'clock', x: 113, shift: -0.06 },
-  { ruin: 'windmill', x: 180.85, shift: 0.18 },
+  { ruin: 'mill', x: AT.belts + 14, shift: 0.1 },
+  { ruin: 'ropeway', x: AT.cart + 13.6, shift: 0.02 },
+  { ruin: 'tower', x: AT.crate + 6, shift: 0 },
+  { ruin: 'arches', x: AT.weight + 14, shift: 0 },
+  { ruin: 'station', x: AT.push + 17, shift: 0 },
+  { ruin: 'crane', x: AT.throw + 14.6, shift: 0.04 },
+  { ruin: 'headframe', x: AT.slope + 9.6, shift: -0.27 },
+  { ruin: 'clock', x: AT.swing + 8, shift: -0.06 },
+  { ruin: 'windmill', x: AT.lever + 13.35, shift: 0.18 },
 ]
 const DEPTH = 0.19
 const CLEAR = 8

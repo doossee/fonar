@@ -22,13 +22,13 @@ function foresee(copy, step, within) {
   const { state } = copy
   for (let left = DT; left < within; left += DT) {
     const event = step(copy, 0, DT)
-    if ((event && event !== 'thud') || copy.state !== state) return { what: event ?? copy.state, left, then: copy }
+    if (event || copy.state !== state) return { what: event ?? copy.state, left, then: copy }
   }
   return null
 }
 const windOf = ({ x, y }, share) => ({ x: -x * share, y: -y * share })
 // The same arrow in the frame of a body that is turned.
-const turned = ({ x, y }, angle) => {
+export const turned = ({ x, y }, angle) => {
   const c = Math.cos(angle), s = Math.sin(angle)
   return { x: x * c + y * s, y: y * c - x * s }
 }
@@ -42,27 +42,31 @@ function turnByStar({ x, y, flight }) {
 export function frameByStar(star) {
   if (star.state === 'free') return null
   const { state, side, x, y, vx, vy, last, from } = star, flies = state === 'flight' || (state === 'gone' && last.why !== 'burns')
-  const angle = flies ? turnByStar(star) : 0, v = { x: vx, y: vy }, pull = pullOf(x, y), light = state === 'flight' || state === 'gone'
+  const angle = flies ? turnByStar(star) : 0, v = { x: vx, y: vy }, pull = pullOf(x, y, star.gm), light = state === 'flight' || state === 'gone'
   const place = (px, py) => Object.values(turned({ x: px - x, y: py - y }, angle)), own = Math.sign(x || side)
   // The body can be turned a little, so the pole is not where its end is.
   const [end, low] = place(own * (STAR.far - BAR), 0), bar = end + (RAISED - low) * Math.tan(angle)
-  const comes = state === 'hold' || state === 'gone' ? null : foresee({ ...star, way: [], glow: null, flight: { ...star.flight } }, stepStar, 0.7)
+  const comes = state === 'hold' || state === 'gone' || state === 'tug' ? null : foresee({ ...star, way: [], glow: null, flight: { ...star.flight } }, stepStar, 0.7)
   return {
     act: state, angle, side, comes, why: last?.why,
     v: turned(v, angle), pull: turned({ x: pull.x, y: light ? pull.y : pull.y - G }, angle), air: turned(windOf(v, WIND[state] ?? WIND.star), angle),
-    // The nearest pole at the height of raised hands and its lower end, the star, and where one stands on the nearest bank.
+    // The nearest pole at the height of raised hands and its lower end, the star, where one stands on the nearest bank, and
+    // the cord of the step.
     pole: [bar, low], star: place(0, 0), bank: place(own * STAR.bank, STAR.step - TALL),
-    // How many marks the child is above the end of the pole, and at which mark the way has begun.
-    up: y / STAR.step, start: (from?.y ?? 0) / STAR.step,
+    cord: place(own * (STAR.far - BAR - STAR.cord.x), star.seat + STAR.cord.y),
+    // How many places of the hands the child is above the lowest one, `base`, and at which the way has begun.
+    up: (y - star.base) / STAR.step, start: ((from?.y ?? 0) - star.base) / STAR.step, base: star.base,
   }
 }
 
+// Neither a hop of the drum nor the top of the flight changes what the child does.
+const nextOnDrum = (...step) => stepDrum(...step).find((event) => event !== 'thud' && event !== 'tops')
 const BUSY = ['stamp', 'fall', 'blow', 'fly', 'hang']
 export function frameOnDrum(drum) {
   const { state, x, vx, vy, feet, slipped, bend } = drum
   if (state === 'step') return { walks: true, busy: true }
   if (!BUSY.includes(state)) return null
-  const comes = state === 'fly' ? foresee({ ...drum, marks: [] }, stepDrum, 0.7) : null, v = { x: vx, y: vy }
+  const comes = state === 'fly' ? foresee({ ...drum }, nextOnDrum, 0.7) : null, v = { x: vx, y: vy }
   return {
     act: state, angle: 0, busy: true, comes, v, pull: { x: 0, y: -G }, air: windOf(v, WIND[state] ?? WIND.drum),
     // The bough above the middle of the body, and how far along it the child is.

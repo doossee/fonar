@@ -6,7 +6,7 @@ import { pathOf } from './shapes.js'
 
 // A slack wire takes the form in which its tension balances its weight and the pull of the star. Beginning at the lowest
 // point, the tension there is tried until the wire comes out at the pins.
-const LOW = PIN.y - 1.3
+export const LOW = PIN.y - 0.95
 function halfWire(tension) {
   const step = 0.05, points = [[0, LOW]]
   let x = 0, y = LOW, tx = tension, ty = 0
@@ -21,7 +21,7 @@ function halfWire(tension) {
   return points
 }
 function wire() {
-  let low = 1, high = 200
+  let low = 1, high = 400
   for (let i = 0; i < 30; i++) {
     const middle = (low + high) / 2
     if (halfWire(middle).at(-1)[1] > PIN.y) low = middle
@@ -43,6 +43,8 @@ const mirrored = (points) => points.map(([x, y]) => [-x, y])
 const UP = [[HOOP.x - HOOP.a, HOOP.tube], [POLE.x, HOOP.holder], [POLE.x, POLE.top - 0.03], ...LOOSE], OVER = HALF.slice(0, JOINT)
 export const WAY = [...mirrored(UP), ...mirrored(OVER.slice(1)).reverse(), ...OVER, ...UP.toReversed()]
 
+// The left half of the wire, from its middle to the pin.
+export const LEFT = mirrored(HALF)
 const WIRES = pathOf([HALF, mirrored(HALF), LOOSE, mirrored(LOOSE)])
 const CLAMP = [-0.035, 0.035].map((d) => [JOINED[0] + slope[0] * d, JOINED[1] + slope[1] * d - 0.006]), CLAMPS = pathOf([CLAMP, mirrored(CLAMP)])
 export function drawWire({ g }) {

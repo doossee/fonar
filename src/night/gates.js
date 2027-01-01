@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat'
 import { DT, G } from './units.js'
-import { GATE, GATE0, GATE1, GATE2, LEVER } from './world.js'
+import { GATES } from './places/index.js'
+import { GATE2, LEVER } from './world.js'
 
 // This much of a gate stays in its frame when it is up.
 const HOUSED = 0.6
@@ -39,10 +40,5 @@ export function hangGate(sim) {
   gateSpeeds.gate2 = shift(sim, 'gate2', GATE2, v * DT) ? v : 0
 }
 export function placeGates(sim) {
-  const raise = (body, { x, h, bottom }, level) =>
-    body.setNextKinematicTranslation({ x, y: bottom + h / 2 + level * (h - HOUSED) })
-  raise(sim.gate0Body, GATE0, sim.gate0)
-  raise(sim.gate1Body, GATE1, sim.gate1)
-  raise(sim.gateBody, GATE, sim.gate)
-  raise(sim.gate2Body, GATE2, sim.gate2)
+  for (const { name, x, h, bottom } of GATES) sim.gateBodies[name].setNextKinematicTranslation({ x, y: bottom + h / 2 + sim[name] * (h - HOUSED) })
 }

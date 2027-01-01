@@ -3,6 +3,7 @@ import { TAU } from '../units.js'
 import { clamp } from './ease.js'
 import { INK, random } from './parts.js'
 import { drawPiece, join, piece } from './joinery.js'
+import { paintText } from './sign.js'
 import { flowing } from './craft.js'
 import { steps } from './lines.js'
 import { follow, mirror, rect, ring } from './shapes.js'
@@ -135,8 +136,19 @@ function drawLaces(pen) {
   drawPiece(pen, LEATHER, 0.007)
 }
 
+// A plate of oak on the cord tells the mass of the drum. On a small screen its letters are larger.
+const READABLE = 12.5, PLATE = { y: -0.315, half: 0.27, high: 0.2 }
+const PLAQUE = piece(join({
+  solids: [[[-PLATE.half, PLATE.y - PLATE.high / 2 + 0.01], [PLATE.half - 0.006, PLATE.y - PLATE.high / 2], [PLATE.half, PLATE.y + PLATE.high / 2 - 0.006], [-PLATE.half + 0.008, PLATE.y + PLATE.high / 2]]],
+  bolts: [-1, 1].map((side) => [side * (PLATE.half - 0.03), PLATE.y, 0.014]),
+}))
+function drawPlaque(pen, words) {
+  drawPiece(pen, PLAQUE, 0.007)
+  paintText(pen, words, 0, PLATE.y, Math.min(0.2, Math.max(0.15, READABLE / pen.scale())))
+}
+
 // The side of the drum up to the hide: where it is pressed in, nothing of the side stands over it.
-function drawSide(pen, hide, deep) {
+function drawSide(pen, hide, deep, words) {
   const { g } = pen
   g.save()
   if (deep) {
@@ -148,6 +160,7 @@ function drawSide(pen, hide, deep) {
   drawPiece(pen, BASE, 0.009)
   drawHead(pen, hide)
   drawLaces(pen)
+  drawPlaque(pen, words)
   g.restore()
 }
 const DEEP = 0.004
@@ -155,20 +168,20 @@ const curveOf = (press) => {
   const under = hideUnder(press)
   return ACROSS.map((x) => [x, under(x)])
 }
-// `press` tells how the hide gives way: how deep, where the feet are, and what is left of its trembling.
-export function drawShell(pen, press) {
+// `press` tells how the hide gives way: how deep, where the feet are, and what is left of its trembling. `words` stand on the plate.
+export function drawShell(pen, press, words) {
   const hide = curveOf(press), deep = press.dent > DEEP
-  drawSide(pen, hide, deep)
+  drawSide(pen, hide, deep, words)
   if (deep) drawFunnel(pen, hide, press.at)
   pen.edge(litHide(hide), 0.012)
 }
 // What of the drum is on the viewer's side of whoever is pressed into the hide: the side under it, and the rim, which does not
 // give way.
-export function drawNearSide(pen, press) {
+export function drawNearSide(pen, press, words) {
   if (press.dent < DEEP) return
   const thick = 0.02 * clamp(press.dent / 0.02)
   const hide = curveOf(press)
-  drawSide(pen, hide, true)
+  drawSide(pen, hide, true, words)
   pen.edge(litHide(hide), 0.012)
   pen.rect(-0.725, -thick, 1.45, thick)
   pen.edge([[-0.72, -0.006], [0.72, -0.006]], 0.01)

@@ -57,7 +57,9 @@ const at = (a, b) => Math.abs(a - b) < 1e-6
 // The wall between the floor and one of the banks, from its foot up.
 export const hewnWall = (x) => WALLS.find(([place]) => at(place, x))?.[1]
 
-const floorAt = (x) => DRUM_FLOOR + rough(x * 4.1, 6) * 0.006
+// The unevenness goes with the shaft wherever it stands.
+const own = (x) => x - DRUM.x + 159.95
+const floorAt = (x) => DRUM_FLOOR + rough(own(x) * 4.1, 6) * 0.006
 // The upper edge of a piece of land; `wild` is how it would be if nobody had worked on it.
 export function dressed({ x0, x1 }, wild) {
   if (at(x0, LEFT)) return steps(LEFT, RIGHT, 26).map((x) => [x, floorAt(x)])
@@ -89,7 +91,7 @@ function blows(x, y, side, count) {
     return [[px, py], [px + side * long * 0.26, py - long * 0.5], [px + side * long * Math.cos(lean), py - long * Math.sin(lean)]]
   })
 }
-const joint = (x0, x1, y, high) => [...steps(x0, x1, 8).map((x) => [x, y + rough(x * 3, 2) * 0.008]), [x1 + (x1 - x0) * 0.015, mix(y, high, 0.5)], [x1, high - 0.02]]
+const joint = (x0, x1, y, high) => [...steps(x0, x1, 8).map((x) => [x, y + rough(own(x) * 3, 2) * 0.008]), [x1 + (x1 - x0) * 0.015, mix(y, high, 0.5)], [x1, high - 0.02]]
 const MARKS = flowing([
   joint(LEFT, LEFT - 0.52, UPPER + SILL[0][1] + 0.004, UPPER), joint(RIGHT, RIGHT + 0.86, TOP + LIP[0][1] + 0.006, TOP),
   ...[[1.3, 3], [0.82, 4], [0.2, 3]].flatMap(([y, count]) => blows(LEFT, y, -1, count)),

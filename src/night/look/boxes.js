@@ -1,9 +1,6 @@
-import { TAU } from '../units.js'
-import { random, rough } from './parts.js'
+import { rough } from './parts.js'
 import { assemble, bar, both, fibresOf, axed, pair } from './carpentry.js'
-import { mirror, pathOf, rect, ring } from './shapes.js'
-
-const middle = ([[, y0], , [, y1]]) => (y0 + y1) / 2
+import { mirror, pathOf, rect } from './shapes.js'
 
 // Every thing is assembled from the back to the front. `seams` are the joints through which a glow from inside gets out,
 // `hollow` is the room inside a thing one can look through.
@@ -114,23 +111,6 @@ function stoneCrate() {
   ], { seams: pathOf(cracks), glowing: 0.32 })
 }
 
-// A cast iron weight: the eye for the hook stands in a notch, so that nothing sticks out of the top.
-function weight(seed) {
-  const next = random(seed), chip = 0.004 + next() * 0.01, side = next() < 0.5 ? 1 : -1
-  const half = [[0, -0.21], [0.194, -0.21], [0.206, -0.204], [0.21, -0.192], [0.21, -0.152], [0.198, -0.138], [0.196, 0.066], [0.21, 0.084],
-    [0.21, 0.192], [0.204, 0.206], [0.192, 0.21], [0.104, 0.21], [0.094, 0.202], [0.086, 0.108], [0.034, 0.104], [0.022, 0.118], [0, 0.12]]
-  // Each was dropped on an upper corner once, so the castings are not all alike.
-  const outline = [...half, ...mirror(half).slice(1, -1)].map(([x, y]) => (x === 0.204 * side && y > 0 ? [x - chip * side, y - chip * 0.4] : [x, y]))
-  const panel = [[-0.14, -0.115], [0.14, -0.115], [0.15, -0.105], [0.15, 0.033], [0.14, 0.043], [-0.14, 0.043], [-0.15, 0.033], [-0.15, -0.105], [-0.14, -0.115]]
-  const pits = Array.from({ length: 30 }, () => [(next() - 0.5) * 0.37, -0.2 + next() * 0.38])
-    .filter(([x, y]) => (Math.abs(x) > 0.158 && y < 0.18) || y < -0.125 || (Math.abs(x) > 0.11 && y > 0.055 && y < 0.19))
-  const crack = [[-0.07, 0.106], [-0.108, 0.056], [-0.102, 0.004], [-0.134, -0.058], [-0.122, -0.13], [-0.152, -0.21]]
-  return assemble([{
-    shapes: [outline, ring(0, 0.156, 0.055, 24)], holes: [ring(0, 0.156, 0.032, 18)],
-    lines: [...both([[0, -0.138], [0.198, -0.138]]), ...both([[0, 0.066], [0.196, 0.066]]), panel], nails: pits,
-  }], { seams: pathOf([crack, [[-0.086, 0.108], [0.086, 0.108]]]), glowing: 0.5, mark: { text: '50', y: -0.034, size: 0.15 } })
-}
-
 // A small box held together by straps that stand a little proud of it; a loose end hangs from one of them.
 function parcel() {
   const body = [[-0.187, -0.21], [0.187, -0.21], [0.2, -0.205], [0.205, -0.19], [0.203, 0.19], [0.198, 0.205],
@@ -144,37 +124,6 @@ function parcel() {
     { shapes: straps, bolts: [...pair([0.107, 0.185]), ...pair([0.107, -0.18])] },
     { shapes: both(rect(0.074, -0.022, 0.14, 0.04)), lines: both([[0.09, -0.006], [0.124, -0.006], [0.124, 0.024], [0.09, 0.024], [0.09, -0.006]]) },
   ], { seams: pathOf(joints), glowing: 0.5, tail: { x: -0.107, y: 0.212 } })
-}
-
-// An iron shoe for the lower end of the slope, seen along the slope: the running surface is y = 0, the beam lies 0.09 m below it.
-const slopeShoe = () => assemble([
-  { shapes: [[[0.1, -0.05], [0.21, -0.104], [0.42, -0.104], [0.42, 0.014], [0.19, 0.014], [0.1, -0.02]]],
-    lines: [[[0.18, 0.002], [0.4, 0.002]], [[0.2, -0.091], [0.4, -0.091]]], bolts: [[0.24, -0.045], [0.34, -0.045]] },
-  { shapes: [rect(0.4, -0.122, 0.45, 0.032)], bolts: [[0.425, -0.1], [0.425, 0.01]] },
-])
-// A block sawn off a squared trunk, seen on its end, with iron bands against splitting. The pin of the shoe goes through the lower one.
-function trunkBlock() {
-  const h = 0.25, body = [[-0.236, -h], [0.236, -h], [h, -0.24], [0.247, 0.04], [h, 0.238], [0.24, h],
-    [-0.054, h], [-0.068, 0.205], [-0.084, h], [-0.238, h], [-h, 0.24], [-0.246, -0.02], [-h, -0.24]]
-  const bands = [rect(-0.256, 0.142, 0.256, 0.186), rect(-0.256, -0.204, 0.256, -0.16)], heart = [-0.075, 0.0], next = random(17), rings = []
-  for (let r = 0.02; r < 0.38; r += 0.019 + next() * 0.017) {
-    let arc = null
-    for (let k = 0; k <= 80; k++) {
-      const a = (k / 80) * TAU, d = r * (1 + rough(Math.cos(a) * 1.1 + Math.sin(a) * 0.8, 2) * 0.09 + 0.12 * Math.cos(a))
-      const x = heart[0] + Math.cos(a) * d, y = heart[1] + Math.sin(a) * d
-      if (Math.abs(x) > 0.234 || Math.abs(y) > 0.238) arc = null
-      else if (arc) arc.push([x, y])
-      else rings.push((arc = [[x, y]]))
-    }
-  }
-  const cracks = [
-    [heart, [-0.066, 0.07], [-0.08, 0.13], [-0.068, 0.205]], [heart, [-0.14, -0.02], [-0.2, -0.012]],
-    [heart, [-0.05, -0.07], [-0.062, -0.14], [-0.055, -0.21]], [heart, [0.02, 0.014], [0.07, 0.008], [0.12, 0.022]],
-  ]
-  return assemble([
-    { shapes: [body], lines: cracks, fibres: rings },
-    { shapes: bands, bolts: bands.flatMap((band) => [-0.215, -0.14, 0.215].map((x) => [x, middle(band)])) },
-  ], { seams: pathOf(cracks), glowing: 0.45, joint: { shoe: slopeShoe(), pin: [0.13, -0.195] } })
 }
 
 // A brake block between an iron head and a runner; the rod that trips the gondola stands in its collar.
@@ -191,6 +140,5 @@ function brakeShoe() {
 }
 
 export const BOXES = {
-  shoe: brakeShoe(), crate: crate(), box: lathBox(), load: stoneCrate(), cargo: parcel(), foot: trunkBlock(),
-  ballast0: weight(300), ballast1: weight(1000), ballast2: weight(4177),
+  shoe: brakeShoe(), crate: crate(), box: lathBox(), load: stoneCrate(), cargo: parcel(),
 }

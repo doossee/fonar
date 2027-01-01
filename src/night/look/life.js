@@ -1,17 +1,19 @@
+import { AT } from '../way.js'
 import { TAU } from '../units.js'
 import { calm } from './air.js'
 import { clamp, near, smooth } from './ease.js'
+import { path } from './lantern.js'
 import { INK, LIGHT, random, rgba } from './parts.js'
 
 // Those who live in the forest: crows on posts, moths round the lantern.
 // Crows never sit on anything whose weight matters in a puzzle. One that is `late` comes only when the child is there.
 const PERCHES = [
-  { x: -78.9, y: 0.42, face: -1 },
-  { x: -52.9, y: 2.7, face: -1 },
-  { x: -52.2, y: 2.69, face: 1 },
-  { x: -24.2, y: 4.44, face: -1 },
-  { x: 21.86, y: 2.82, face: -1, late: true },
-  { x: 118.3, y: 5.005, face: -1 },
+  { x: AT.belts + 7.1, y: 0.42, face: -1 },
+  { x: AT.belts + 33.1, y: 2.7, face: -1 },
+  { x: AT.belts + 33.8, y: 2.69, face: 1 },
+  { x: AT.cart + 19.4, y: 4.44, face: -1 },
+  { x: AT.weight + 11.86, y: 2.82, face: -1, late: true },
+  { x: AT.swing + 13.3, y: 5.005, face: -1 },
 ]
 const SIZE = 0.4
 const SHY = 2.7
@@ -21,11 +23,6 @@ const TAKEOFF = 0.16
 const APPROACH = 2.6
 const REST = 14
 
-const path = (draw) => {
-  const p = new Path2D()
-  draw(p)
-  return p
-}
 const SITTING = path((p) => {
   p.moveTo(0.17, 0.62)
   p.bezierCurveTo(0.29, 0.47, 0.21, 0.25, 0.04, 0.2)

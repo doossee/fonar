@@ -1,7 +1,8 @@
 import { DT } from './units.js'
 import { BRIDGE, CHECKPOINTS, END_X, PLAYER } from './world.js'
-import { startSim, stepSim, nearest, spot, dispose } from './sim.js'
-import { barGap, groundEnds, roomAhead } from './touch.js'
+import { PLACES } from './places/index.js'
+import { NIGHTFALL, startSim, stepSim, nearest, nearMachine, spot, dispose } from './sim.js'
+import { groundEnds, roomAhead } from './touch.js'
 import { createBackdrop } from './look/backdrop.js'
 import { HORIZON } from './look/hollow.js'
 import { casters, drawForeground, drawScenery } from './look/scenery.js'
@@ -12,26 +13,24 @@ import { createChild, moveChild, reachFor, drawChild, drawLanternBody, flameAt }
 import { drawBreath } from './look/breath.js'
 import { footing } from './look/footing.js'
 import { createChalk } from './look/chalk.js'
-import { drawLens } from './look/lens.js'
+import { drawLens, drawOutcome } from './look/lens.js'
+import { LOOKS, lookOf } from './look/places/index.js'
 import { callsLantern, drawKeys, drawThread } from './look/hints.js'
-import { cartGrip } from './look/rails.js'
-import { liftGrip } from './look/slope.js'
-import { crankGrip } from './look/swing.js'
-import { beltGrip, handGrip, leavesAt } from './look/wheel.js'
-import { leverGrip } from './look/drum.js'
+import { drawHeld } from './look/held.js'
+import { smooth } from './look/ease.js'
+import { leavesAt } from './look/leaves.js'
 import { createFx } from './look/fx.js'
 import { createLife } from './look/life.js'
-import { CART } from './cart.js'
-import { SLOPE } from './slope.js'
-import { seat as seatOf } from './swing.js'
+import { CART, cartSeat } from './cart.js'
+import { TASKS } from './tasks/index.js'
+import { createNights, noteEvent, touchesNights } from './nights.js'
 import { createJournal, LIKE } from './journal.js'
 import { bookmark, keep } from './bookmark.js'
 import { bindThumbs } from './thumbs.js'
-import { createCamera, WIDE } from './camera.js'
+import { VIEW_HEIGHT, VIEW_MIN_WIDTH, createCamera, WIDE } from './camera.js'
 import { createEcho } from './echo.js'
 import * as audio from './audio.js'
 
-const VIEW_HEIGHT = 7.6, VIEW_MIN_WIDTH = 8.5
 // The height of the band with the buttons for the thumbs, in pixels.
 const THUMBS = 78
 const FEET = PLAYER.half + PLAYER.radius
@@ -43,18 +42,30 @@ const hud = document.getElementById('hud'), lanternButton = document.querySelect
 
 let sim, child, before, turned
 let width = 0, height = 0, base = 1, view = { x: 0, y: 0, scale: 1 }, shot = null, plate = { right: 0, bottom: 0 }, heading = 0
-let time = 0, dark = 1, stride = 0, wasGrounded = true, fallSpeed = 0, lens = true, glow = LIGHT.empty
+let time = 0, dark = 1, dawn = 1.1, stride = 0, wasGrounded = true, fallSpeed = 0, lens = true, glow = LIGHT.empty
 const held = new Set()
-const pressed = { jump: false, use: false }
-const learned = { walk: false, jump: false, use: false, crank: false, cart: false, push: false, lift: false, belt: false, hand: false, bucket: false,
-  pole: false, climb: false, slide: false, weights: false, stamp: false,
+const pressed = { jump: false, use: false, press: 0 }
+// What the hero has done once needs no key over their head any more: every handle, and what is done with other keys.
+const learned = Object.fromEntries(['walk', 'jump', 'use', 'slide', 'notch', ...PLACES.flatMap(({ work }) => Object.keys(work))].map((name) => [name, false]))
+
+function storage() {
+  try { return localStorage } catch { return null }
 }
-const journal = createJournal({ replay: (area) => begin(area), toggleLens: () => { lens = !lens; return lens } })
+const nights = createNights(storage(), Math.floor(Math.random() * 2 ** 31))
+const journal = createJournal({ replay, toggleLens: () => { lens = !lens; return lens }, nights, world: () => sim })
+const tonight = () => Object.fromEntries(Object.keys(TASKS).map((id) => [id, nights.tonight(id)]))
+// A night that has been used up in another tab is over here too. A machine that is running comes to its end first.
+let elsewhere = false
+addEventListener('storage', (e) => { elsewhere ||= touchesNights(e) })
+function isOutdated() {
+  const tasks = Object.entries(sim.tasks)
+  if (sim.over || tasks.some(([, { state }]) => state === 'runs')) return false
+  elsewhere = false
+  return tasks.some(([id, { state, q }]) => state === 'set' && !nights.stands(id, q))
+}
 
 const pose = (body) => ({ ...body.translation(), angle: body.rotation() })
-const bodies = () => [
-  sim.player, sim.lever, sim.seatBody, sim.drumBody, sim.ownBody, sim.otherBody, sim.bridgeBody, sim.liftBody, sim.cartBody, ...sim.things.map((t) => t.body),
-]
+const bodies = () => [sim.player, ...PLACES.flatMap((place) => place.bodies.map((name) => sim[name])), ...sim.things.map((t) => t.body)]
 // The angle at which the hero is carried round, 0 for whoever stands on their own feet.
 const turnOf = ({ ownFrame }) => ownFrame?.angle ?? 0
 const remember = () => {
@@ -62,9 +73,16 @@ const remember = () => {
   turned = turnOf(sim)
 }
 
-function begin(checkpoint) {
+// `sets` are settings that stay as the player has left them.
+function begin(checkpoint, sets = {}) {
+  // Whoever leaves while a machine is running finds the night as the machine would have ended it.
+  if (sim?.tasks[sim.tried]?.state === 'runs') nights.settle(sim.tried)
+  dawn = sim?.over === 'night' ? 0.6 : 1.1
+  const tasksBefore = sim?.tasks
   if (sim) dispose(sim)
-  sim = Object.assign(startSim(checkpoint), { bridgeSag: 0, plateSag: 0 })
+  const places = tonight()
+  for (const [id, left] of Object.entries(sets)) if (nights.stands(id, tasksBefore[id].q)) places[id] = { ...places[id], ...left }
+  sim = Object.assign(startSim(checkpoint, places), { bridgeSag: 0 })
   const p = sim.player.translation()
   child = createChild(p.x, p.y)
   dark = 1
@@ -77,18 +95,31 @@ function begin(checkpoint) {
   remember()
 }
 
+const unsolved = () => Object.keys(TASKS).filter((id) => !nights.isWon(id))
+// Whoever has solved everything begins anew the next time, everybody else at the first place that is still unsolved.
+function endWay() {
+  const open = unsolved(), all = Object.keys(TASKS).length, next = CHECKPOINTS.findIndex(({ id }) => open.includes(id))
+  keep(Math.max(0, next))
+  for (const name of ['solved', 'unsolved']) document.getElementById(name).hidden = !open.length
+  document.getElementById('solved').textContent = `Рассчитано машин: ${all - open.length} из ${all}`
+  document.getElementById('unsolved').onclick = () => begin(next)
+  if (!open.length) nights.anew()
+}
+function beginAnew() {
+  nights.anew()
+  begin(0)
+}
+function replay(checkpoint, anew) {
+  const { id } = CHECKPOINTS[checkpoint]
+  if (anew && nights.isWon(id)) nights.again(id)
+  begin(checkpoint)
+}
+
 // After a fall or a crash the machines stay as the player has set them, so that the next try can be a better one.
 function retry() {
-  const { swing, lift, cart, wheel, star, drum, things } = sim, set = ['foot', 'shoe'].map((id) => [id, things.find((t) => t.id === id).body.translation()])
-  begin(sim.checkpoint)
-  Object.assign(sim.swing, swing)
-  sim.seatBody.setTranslation(seatOf(sim.swing), true)
-  for (const [id, place] of set) sim.things.find((t) => t.id === id).body.setTranslation(place, true)
-  sim.lift.last = lift.hit > SLOPE.softHit ? { foot: lift.foot, hit: lift.hit } : lift.last
-  sim.cart.last = cart.last
-  Object.assign(sim.wheel, { choice: wheel.choice, pulley: wheel.pulley, set: wheel.set, hand: wheel.hand, last: wheel.last })
-  Object.assign(sim.star, { last: star.last, way: star.way, known: star.known })
-  Object.assign(sim.drum, { count: drum.count, set: drum.set, last: drum.last, marks: drum.marks })
+  const was = sim, places = Object.fromEntries(was.things.map(({ id, body }) => [id, body.translation()]))
+  begin(sim.checkpoint, Object.fromEntries(Object.entries(was.tasks).filter(([, { state }]) => state === 'set').map(([id, { set, second }]) => [id, { set, second }])))
+  for (const { keep: takeOver } of PLACES) takeOver?.(sim, was, places)
 }
 
 const KEYS = {
@@ -99,7 +130,10 @@ function press(action) {
   audio.unlock()
   if (sim?.finished) return
   if (action === 'jump' || action === 'use') pressed[action] = true
-  else held.add(action)
+  else {
+    held.add(action)
+    pressed.press += action === 'right' ? 1 : -1
+  }
 }
 addEventListener('keydown', (e) => {
   if (!e.repeat && journal.key(e.code)) return
@@ -107,7 +141,7 @@ addEventListener('keydown', (e) => {
   if (['left', 'right'].includes(KEYS[e.code])) held.add(KEYS[e.code])
   // In the notebook and on a button the keys belong to the page.
   if (journal.reading() || (e.code === 'Space' && e.target.closest?.('button'))) return
-  if (e.code === 'KeyR' && sim && !e.repeat) begin(sim.finished ? 0 : sim.checkpoint)
+  if (e.code === 'KeyR' && sim && !e.repeat) sim.finished ? beginAnew() : begin(sim.checkpoint)
   if (!KEYS[e.code]) return
   e.preventDefault()
   if (!e.repeat) press(KEYS[e.code])
@@ -128,24 +162,27 @@ function resize() {
   base = Math.min(height / VIEW_HEIGHT, width / VIEW_MIN_WIDTH)
 }
 addEventListener('resize', resize)
-// Where the plate with the task and the hint ends, and how far its title and its buttons reach.
+// Where the plate with the task and the hint ends, and how far its title reaches, with the buttons where they stand under it.
 function measurePlate() {
   const title = document.createRange()
   title.selectNodeContents(document.getElementById('task'))
-  plate = hud.getBoundingClientRect()
-  heading = Math.max(title.getBoundingClientRect().right, document.getElementById('book').getBoundingClientRect().right)
+  const names = title.getBoundingClientRect(), buttons = document.getElementById('book').getBoundingClientRect(), wide = hud.getBoundingClientRect()
+  plate = { right: Math.max(names.right, buttons.right, document.getElementById('clue').getBoundingClientRect().right), bottom: wide.bottom }
+  heading = buttons.top < names.bottom ? names.right : Math.max(names.right, buttons.right)
 }
 new ResizeObserver(measurePlate).observe(hud)
 
 function readInput() {
   const dir = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0)
-  const input = { dir: sim.finished ? 0 : dir, jump: pressed.jump, use: pressed.use }
-  pressed.jump = pressed.use = false
+  const input = { dir: sim.finished ? 0 : dir, jump: pressed.jump, use: pressed.use, press: pressed.press }
+  Object.assign(pressed, { jump: false, use: false, press: 0 })
   return input
 }
 // Where the hands meet the thing that is being pushed, seen from the hero.
 function pushPoint() {
-  if (sim.hands?.held || sim.wagons.state === 'push') return { gap: barGap(sim) + 0.04, y: 0 }
+  if (sim.hands) return sim.hands
+  // The hands stay on the shoe that is held.
+  if (sim.hold?.stands) return lookOf(sim.hold.id).leads ? null : { gap: sim.hold.far / 2, y: sim.hold.high }
   if (!sim.pushed) return null
   const p = sim.player.translation(), q = sim.pushed.body.translation(), half = sim.pushed.size / 2
   const y = Math.max(-0.2, Math.min(0.12, q.y + half * 0.6 - p.y))
@@ -163,22 +200,26 @@ function exchange(event) {
   reachFor(child, { x, y })
   fx.flow(taken ? { x, y } : child.lantern, taken ? child.lantern : { x, y }, color)
 }
-// Where the handles of the machines are.
-const GRIPS = {
-  crank: () => crankGrip(sim), cart: () => cartGrip(sim), lift: () => liftGrip(sim), belt: () => beltGrip(sim), hand: () => handGrip(sim),
-  weights: () => leverGrip(sim),
+// One hand stays on the rope by which something is led along.
+function holdRope() {
+  const leads = sim.hold && lookOf(sim.hold.id).leads
+  if (leads && !(child.reach?.left > 0.3)) reachFor(child, leads(sim), () => leads(sim))
 }
+// The place whose handle an event belongs to.
+const placeOf = (event) => (event === 'notch' ? sim.hold?.id : event === 'pulled' ? sim.tried : sim.worked)
 function reactTo(event) {
   audio.play(event)
   echo.react(sim, event)
+  noteEvent(nights, sim, event)
   if (event in learned) learned[event] = true
+  if (event === 'pulled') learned.cord = true
   if (event === 'passed') {
     keep(sim.checkpoint)
     journal.passed(sim)
   }
-  // Whoever has come to the end begins anew the next time.
-  if (event === 'home') keep(0)
-  if (event in GRIPS) reachFor(child, GRIPS[event](), GRIPS[event])
+  if (event === 'home') endWay()
+  const grip = lookOf(placeOf(event))?.grips[event]
+  if (grip) reachFor(child, grip(sim), () => grip(sim))
   if (event === 'take' || event === 'give') {
     learned.use = true
     exchange(event)
@@ -195,8 +236,9 @@ function moveHero(input) {
     fx.puff(p.x, p.y - FEET, Math.round(landed * 2), landed * 0.35)
     fx.scatter(p.x, p.y - FEET, Math.round(leavesAt(p.x, p.y - FEET) * landed * 45), landed * 0.45)
   }
+  holdRope()
   moveChild(child, {
-    p, v, landed, face: sim.face, grounded: sim.grounded, slope: sim.slope, push: pushPoint(), over: sim.over,
+    p, v, landed, face: sim.face, grounded: sim.grounded, slope: sim.slope, push: pushPoint(), over: sim.over === 'night' ? null : sim.over,
     carrier: sim.grounded ? sim.groundBody?.linvel().x || sim.frame : 0,
     slipping: sim.grounded && input.dir !== 0 && sim.groundThing?.grip === 0,
     look: target && spot(sim, target), dir: input.dir, room: roomAhead(sim, 0.7), ends: groundEnds(sim), time, frame: sim.ownFrame,
@@ -209,16 +251,17 @@ function moveHero(input) {
   stride = step
   return landed
 }
-// The planks of the bridge sag under the hero, the plate sinks when its load is enough.
+// The planks of the bridge sag under the hero.
 function giveWay() {
-  const { x } = sim.player.translation(), onBridge = sim.bridge && sim.grounded && x > BRIDGE.x0 && x < BRIDGE.x1, step = 0.8 * DT
+  const { x } = sim.player.translation(), onBridge = sim.bridge && sim.grounded && x > BRIDGE.x0 && x < BRIDGE.x1
   sim.bridgeSag += ((onBridge ? 0.06 : 0) - sim.bridgeSag) * 0.12
-  sim.plateSag += Math.max(-step, Math.min(step, (sim.pressed ? 0.05 : 0) - sim.plateSag))
 }
 // These sounds frighten the birds.
-const LOUD = new Set(['break', 'plate', 'bell', 'stop', 'died', 'hook', 'floor', 'boom'])
+const LOUD = new Set(['break', 'plate', 'stop', 'died', 'clack', 'hook', 'clank', 'boom', 'strikes', ...LOOKS.flatMap(({ loud }) => loud)])
 function advance() {
   const input = readInput()
+  // The storage event may come late, so the cord looks for itself.
+  if ((elsewhere || (input.use && nearMachine(sim) === 'cord')) && isOutdated()) return begin(sim.checkpoint)
   remember()
   stepSim(sim, input)
   if (input.dir) learned.walk = true
@@ -230,7 +273,7 @@ function advance() {
   fx.step(DT)
   stepWater(DT)
   const loud = landed > 5 || sim.events.some((event) => LOUD.has(event))
-  const trolley = { x: CART.x + sim.cart.s, y: CART.railY, v: sim.cart.v }
+  const trolley = { x: cartSeat(sim.cart).x, y: CART.railY, v: sim.cart.v }
   const flown = life.step(DT, { hero: sim.player.translation(), lantern: child.lantern, speed: Math.hypot(v.x, v.y), loud, trolley })
   if (flown) audio.play('wings')
   if (sim.reset) retry()
@@ -310,10 +353,14 @@ function draw(alpha, dt) {
   inWorld(() => {
     chalk.begin()
     if (lens) drawLens(chalk, sim, poses, p, view)
+    drawOutcome(chalk, sim, view)
+    drawHeld(chalk, sim, p, view.scale)
     if (!touch) drawKeys(g, chalk, { sim, near, time, learned, raised: lens }, p)
   })
   if (touch) lanternButton.classList.toggle('calls', callsLantern({ sim, near, learned }))
-  dark = sim.over ? Math.max(dark, Math.min(1, sim.overTime * 1.1)) : Math.max(0, dark - dt * 1.1)
+  // A fall ends the picture at once, a lost night goes out softly.
+  const falls = sim.over === 'night' ? smooth(sim.overTime / (NIGHTFALL - 0.2)) : Math.min(1, sim.overTime * 1.1)
+  dark = sim.over ? Math.max(dark, falls) : Math.max(0, dark - dt * dawn)
   if (dark > 0) {
     g.fillStyle = `rgba(0,0,0,${dark})`
     g.fillRect(0, 0, width, height)
@@ -341,7 +388,7 @@ async function loadLetters() {
   await Promise.race([Promise.allSettled(fonts), new Promise((go) => setTimeout(go, 3000))])
   document.fonts.addEventListener('loadingdone', chalk.clear)
 }
-document.getElementById('again').onclick = () => begin(0)
+document.getElementById('again').onclick = beginAnew
 audio.prepare()
 // The keys work before the first picture, so the notebook and the hints have to know the place by then.
 journal.enter(bookmark())
@@ -356,7 +403,7 @@ document.body.classList.remove('waiting')
 if (import.meta.env.DEV) window.game = {
   get sim() { return sim },
   get child() { return child },
-  fx,
+  fx, nights,
   // An area goes by its number or its name.
   begin: (area) => begin(typeof area === 'string' ? CHECKPOINTS.findIndex(({ id }) => id === area) : area),
   freeze(on) { frozen = on },

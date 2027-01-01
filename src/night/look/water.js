@@ -1,9 +1,9 @@
 import { DT, G, TAU } from '../units.js'
 import { PITS, pitAt, waterAt } from '../world.js'
+import { COUPLE } from '../couple.js'
 import { STAR, pullOf } from '../star.js'
 import { SWING } from '../swing.js'
 import { THROW } from '../throw.js'
-import { WAGONS } from '../wagons.js'
 import { add, any, drawStreaks, fewer, floorAt, fly, sweep } from './air.js'
 import { clamp } from './ease.js'
 import { BOTTOM, leanOf, roots } from './ground.js'
@@ -13,7 +13,7 @@ import { starPull } from './pitwall.js'
 const FOAM = [206, 214, 210]
 
 // A pit is darker the deeper one looks. Where a machine works in it, it stays light, so that one sees what happens below.
-const MACHINES = [WAGONS.otherX, THROW.edge + 1, SWING.x, STAR.x]
+const MACHINES = [THROW.edge + 1, SWING.x, STAR.x, COUPLE.x + (COUPLE.ravine[0] + COUPLE.ravine[1]) / 2]
 const DARK = PITS.filter(({ x0, x1 }) => !MACHINES.some((x) => x > x0 && x < x1))
 export function drawDepth({ g, sees }) {
   for (const { x0, x1, top } of DARK) {

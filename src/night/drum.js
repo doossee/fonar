@@ -1,69 +1,78 @@
+import { BOUGH, REACH, drum as TASK } from './tasks/drum.js'
 import { G, towards } from './units.js'
+import { AT } from './way.js'
 
-// A drum hangs in a shaft, level with the banks, and iron weights can be hooked on under it. When the child on it stamps, its
-// catches spring open and both fall. The drum meets the springs first and comes up again with the speed of the fall, while the
-// child is still falling: so the child takes a blow from below. Both blows are elastic.
-// All heights are those of the hide above the place where it is when the drum lies on the springs.
+// A drum hangs in a shaft and irons can be hooked on under it. When the child on it pulls the cord and stamps, its catches spring
+// open and both fall. The drum meets the springs first and comes up again with the speed of the fall, while the child is still
+// falling: so the child takes a blow from below. Both blows are elastic, and `outcome` of the task says what comes of them.
+// All heights are those of the hide above the place where it is when the drum lies on the springs; `x` is the axis of the drum.
 export const DRUM = {
-  x: 159.95, low: 0.9, drop: 1, child: 35, mass: 35, weight: 35,
-  // Where the weights hang under the drum, from its axis, in the order in which they are hooked on.
-  hooks: [-0.19, 0.19, -0.52, 0.52],
+  x: AT.drum + 11.7, low: 0.7,
   // Half the width of the drum and of the shaft, the height of the drum, and how far the floor is below the drum on the springs.
   half: 0.75, shaft: 0.95, tall: 0.62, under: 0.66,
-  // The lever turns on a pin; with every weight its handle goes so far to the right.
-  lever: 157.5, notch: 0.24,
-  // How high the feet have to come for the hands to be at the bough, how far the hands reach, and the speed they still hold.
-  bough: 4, reach: 0.25, grasp: 1.5,
+  // From the axis: the middle of the rack with the irons, and the cord. It hangs so high above the hide.
+  rack: -3.75, cord: -0.42, grip: 1.13,
   // The bough leads so far over the cliff.
-  along: 1.35,
+  bough: BOUGH, along: 1.35,
 }
 // The foot comes down on the hide at the end of the stamp.
 export const STAMP = 0.34
-// How long the blow lasts, and how fast the drum and its catches are let down.
+// How long the blow lasts, and how fast the catches are let down.
 export const BLOW = 0.12, LOWER = 1.8
-// The drum waits so long for the lever. It is hauled up at RAISE m/s, and gains and loses its speed softly (m/s²), so that
-// what lies on it does not stay behind in the air.
-const PULL = 0.3, RAISE = 1, SOFT = 6
-const STEP = 0.3, HOP = 0.55, CLICK = 0.6, REST = 0.55, WALK = 1.05
-// How hard the bough stops whoever knocks against it (1/s²), and the share of their speed that it gives way with.
-const STIFF = 450, GIVES = 0.4
+// The drum is hauled up at RAISE m/s, and gains and loses its speed softly (m/s²), so that what lies on it does not stay behind in the air.
+const RAISE = 1, SOFT = 6
+const PULL = 0.3, STEP = 0.3, HOP = 0.55, REST = 0.55, WALK = 1.05
+// The bough stops whoever knocks against it like a spring (1/s) on a way of at most DEEP metres, and gives way with this share of their speed.
+const STIFF = 21, DEEP = 0.24, GIVES = 0.3
 
-// `state`: ready, down and wait while the weights are changed, up; with the child on it step, stamp, fall, blow, fly, hang, land.
-// `y` is the height of the drum, `feet` that of the child; `dent` is how deep the hide is pressed in, `bend` how far the bough is
-// knocked up. `past` is the speed at which the hands could not hold the bough, `marks` keeps the last flight with each number of weights.
-export const createDrum = () => ({
-  state: 'ready', y: DRUM.drop, v: 0, feet: DRUM.drop, vy: 0, x: 0, vx: 0, time: 0, from: 0, set: 0, count: 0, dent: 0, dentSpeed: 0,
-  bend: 0, bendSpeed: 0, last: null, marks: [], slipped: false, past: 0,
+// `state`: ready; with the child on it pull, step, stamp, fall, blow, fly, hang, land; then up. `y` is the height of the drum, `feet`
+// that of the child; `dent` is how deep the hide is pressed in, `bend` how far the bough is knocked up. `slipped`: the hands have
+// touched the bough and do not hold it.
+export const createDrum = ({ q, set }) => ({
+  q, set, plan: null, state: 'ready', y: q.h, v: 0, feet: q.h, vy: 0, x: 0, vx: 0, time: 0, hop: 0, from: 0, told: false, free: false,
+  dent: 0, dentSpeed: 0, bend: 0, bendSpeed: 0, slipped: false,
 })
-export const massOf = (count) => DRUM.mass + DRUM.weight * count
-export const fallSpeed = () => Math.sqrt(2 * G * DRUM.drop)
-// The speeds after the blow, upwards: a drum of the mass M comes up with v, and the child m comes down with v.
-export function blowOf(count) {
-  const M = massOf(count), m = DRUM.child, v = fallSpeed()
-  return { v, child: ((3 * M - m) / (M + m)) * v, drum: ((M - 3 * m) / (M + m)) * v }
+export const fallSpeed = ({ h }) => Math.sqrt(2 * G * h)
+// What the blow makes of the fall. `up` and `after` are the speeds of the child and of the drum behind it, upwards. The flight is at
+// its top after `tops` seconds; a child who comes too fast is at the bough after `meets` with the speed `past` and turns `deep` in it.
+export function planOf(q, set) {
+  const { times, left, rise } = TASK.outcome(q, set), v = fallSpeed(q), up = times * v, plan = { v, up, after: left * v, rise, tops: up / G, won: TASK.wins(q, { rise }), meets: null }
+  if (rise <= BOUGH + REACH || plan.won) return plan
+  const past = Math.sqrt(up * up - 2 * G * BOUGH), rate = Math.max(STIFF, past / DEEP), pull = G / rate ** 2, wide = Math.hypot(pull, past / rate)
+  return { ...plan, past, rate, meets: (up - past) / G, stops: Math.atan2(past / rate, pull) / rate, pull, deep: wide - pull }
 }
-export const riseOf = (count) => blowOf(count).child ** 2 / 2 / G
+// The child so many seconds after the blow, without the bough's hold: { feet, vy }.
+export function flightAt({ up, meets, stops, rate, past, pull, deep }, t) {
+  if (meets === null || t < meets) return { feet: up * t - (G * t * t) / 2, vy: up - G * t }
+  const s = t - meets
+  if (s < stops) {
+    const c = Math.cos(rate * s), n = Math.sin(rate * s)
+    return { feet: BOUGH - pull + pull * c + (past / rate) * n, vy: past * c - pull * rate * n }
+  }
+  const u = s - stops
+  return { feet: BOUGH + deep - (G * u * u) / 2, vy: -G * u }
+}
+// The drum alone on its springs, so many seconds after it had the speed `v`: it hops until its speed has gone. `hits` counts the hops.
+export function hopAt(v, t) {
+  let speed = v < 0 ? -v * HOP : v, hits = 0
+  for (; speed > 0.4; speed *= HOP, hits++) {
+    const lasts = (2 * speed) / G
+    if (t < lasts) return { y: speed * t - (G * t * t) / 2, v: speed - G * t, hits, hard: speed / HOP }
+    t -= lasts
+  }
+  return { y: 0, v: 0, hits, hard: speed / HOP }
+}
 
-const nextSet = ({ set }) => (set + 1) % (DRUM.hooks.length + 1)
-// How far from the pin the middle of the way is that the handle goes next.
-export const handleOf = (drum) => ((drum.set + nextSet(drum) - DRUM.hooks.length) / 2) * DRUM.notch
-// The next weight goes under the drum; after the last one they are all left below.
-export function hookWeight(drum) {
-  drum.set = nextSet(drum)
-  if (drum.state !== 'wait') drum.state = 'down'
-  drum.time = 0
-}
-// The child who stands at `x` from the axis steps to the middle and stamps.
-export function stamp(drum, x) {
-  Object.assign(drum, { state: 'step', time: 0, from: x, x, feet: drum.y, vy: 0, slipped: false, past: 0 })
+// The child who stands at `x` from the axis has the cord in the hand.
+export function pullDrum(drum, set, x) {
+  Object.assign(drum, { state: 'pull', time: 0, set, plan: planOf(drum.q, set), from: x, x, vx: 0, feet: drum.y, vy: 0, slipped: false, free: false })
 }
 // Whether the hands had the bough and have let go of it.
 export function letGoBough(drum) {
   if (drum.state !== 'hang' || drum.x >= DRUM.half) return false
-  Object.assign(drum, { state: 'fly', vy: 0, top: DRUM.bough, slipped: true })
+  Object.assign(drum, { state: 'fly', time: 0, vy: 0, vx: 0, free: true, told: true, slipped: true })
   return true
 }
-
 // Where the child is on the drum, over it and at the bough. `tall` is how far the middle of the body is above the feet.
 export const seatOnDrum = ({ state, x, vx, feet, vy }, tall) =>
   ({ p: { x: DRUM.x + x, y: DRUM.low + feet + tall }, v: { x: vx, y: vy }, face: state === 'hang' ? 1 : 0 })
@@ -78,122 +87,92 @@ function stepBend(drum, dt) {
   drum.bendSpeed += (-drum.bend * 270 - drum.bendSpeed * 7) * dt
   drum.bend += drum.bendSpeed * dt
 }
-// Moves the drum on its chains towards a height.
-function winch(drum, to, fast, dt) {
-  const near = Math.max(0, Math.min(drum.y, DRUM.drop - drum.y))
-  drum.y = towards(drum.y, to, Math.min(fast, 0.1 + Math.sqrt(2 * SOFT * near)) * dt)
+// The acts that last a certain time: how long, and what comes then. What is left of a step belongs to the next act.
+const ACTS = {
+  pull: { lasts: () => PULL, then: 'step' },
+  step: { lasts: () => STEP, then: 'stamp' },
+  stamp: { lasts: () => STAMP, then: 'fall', event: 'falls', ends: () => ({ dentSpeed: 1.1 }) },
+  fall: { lasts: ({ q }) => fallSpeed(q) / G, then: 'blow', event: 'boom' },
+  blow: { lasts: () => BLOW, then: 'fly', event: 'thrown', ends: () => ({ dentSpeed: -1.5, hop: 0, told: false }) },
 }
-// The drum alone on its springs: it hops until its speed has gone.
-function hopAlone(drum, dt) {
-  if (drum.y === 0 && drum.v === 0) return null
-  drum.v -= G * dt
-  drum.y += drum.v * dt
-  if (drum.y > 0) return null
-  const hard = -drum.v
-  drum.y = 0
-  drum.v = hard > 0.8 ? hard * HOP : 0
-  return hard > 1.2 ? 'thud' : null
+function hopOn(drum, dt, events) {
+  if (!drum.plan) return
+  const before = hopAt(drum.plan.after, drum.hop).hits
+  drum.hop += dt
+  const { y, v, hits, hard } = hopAt(drum.plan.after, drum.hop)
+  if (hits > before && hard > 1.2) events.push('thud')
+  Object.assign(drum, { y, v })
 }
-function fall(drum, dt) {
-  drum.v -= G * dt
-  drum.y += drum.v * dt + (G * dt * dt) / 2
-  Object.assign(drum, { feet: Math.max(0, drum.y), vy: drum.v })
-  if (drum.y > 0) return null
-  Object.assign(drum, { state: 'blow', y: 0, v: 0, feet: 0, time: 0 })
-  return 'boom'
+// Where everything is in an act.
+const PLACES = {
+  pull: ({ y }) => ({ feet: y }),
+  step({ time, from, y }) {
+    const t = time / STEP
+    return { x: from * (1 - t * t * (3 - 2 * t)), vx: (-from * 6 * t * (1 - t)) / STEP, feet: y }
+  },
+  stamp: ({ y }) => ({ x: 0, vx: 0, feet: y }),
+  fall({ time, q }) {
+    const y = q.h - (G * time * time) / 2
+    return { y, v: -G * time, feet: y, vy: -G * time }
+  },
+  // The blow in slow curves for the eye: the springs give way a little, the feet press the hide in much deeper.
+  blow({ time, plan: { v, up } }) {
+    const s = time / BLOW, feet = BLOW * (-v * s * (1 - s) ** 2 + up * s * s * (s - 1)), y = -0.055 * Math.sin(s * Math.PI)
+    return { feet, vy: -v * ((1 - s) ** 2 - 2 * s * (1 - s)) + up * (3 * s * s - 2 * s), y, v: 0, dent: Math.max(0, y - feet) }
+  },
 }
-// The blow in slow curves for the eye: the springs give way a little, the feet press the hide in much deeper.
-function blow(drum, dt) {
-  const { v, child, drum: after } = blowOf(drum.count)
-  drum.time += dt
-  const s = Math.min(1, drum.time / BLOW), feet = BLOW * (-v * s * (1 - s) ** 2 + child * s * s * (s - 1))
-  drum.vy = (feet - drum.feet) / dt
-  Object.assign(drum, { feet, y: -0.055 * Math.sin(s * Math.PI) })
-  drum.dent = Math.max(0, drum.y - feet)
-  if (s < 1) return null
-  Object.assign(drum, { state: 'fly', y: 0, v: after, feet: 0, vy: child, dentSpeed: -1.5, time: 0, top: 0 })
-  return 'thrown'
+function land(drum) {
+  const hit = -drum.vy
+  Object.assign(drum, { state: 'land', time: 0, feet: drum.y, vy: 0, vx: 0, dentSpeed: Math.min(4.5, hit * 0.45) })
 }
-function fly(drum, dt) {
-  const thud = hopAlone(drum, dt), before = drum.feet
-  drum.time += dt
-  drum.feet += drum.vy * dt - (G * dt * dt) / 2
-  drum.vy -= (G + (drum.past && drum.vy > 0 ? STIFF * (drum.feet - DRUM.bough) : 0)) * dt
-  if (drum.vy > 0 || !drum.top) drum.top = Math.max(drum.top, drum.feet)
-  if (!drum.slipped) {
-    const near = Math.abs(drum.feet - DRUM.bough) < DRUM.reach
-    if (near && Math.abs(drum.vy) < DRUM.grasp) return end(drum, 'hang')
-    if (before < DRUM.bough && drum.feet >= DRUM.bough) {
-      Object.assign(drum, { slipped: true, past: drum.vy, bendSpeed: drum.vy * GIVES })
-      return 'slipped'
+function fly(drum, events) {
+  const { plan, time, free } = drum
+  Object.assign(drum, free ? { feet: BOUGH - (G * time * time) / 2, vy: -G * time } : flightAt(plan, time))
+  if (!drum.told && time >= (plan.meets ?? plan.tops)) {
+    drum.told = true
+    if (plan.won) {
+      Object.assign(drum, { state: 'hang', time: 0, feet: plan.rise, vy: 0 })
+      return events.push('bough')
     }
+    if (plan.meets !== null) Object.assign(drum, { slipped: true, bendSpeed: plan.past * GIVES })
+    events.push(plan.meets === null ? 'tops' : 'slipped')
   }
-  if (drum.vy < 0 && drum.feet <= drum.y) return end(drum, 'land')
-  return thud
-}
-function end(drum, state) {
-  const height = state === 'hang' || drum.past ? DRUM.bough : Math.max(drum.top, 0), hit = -drum.vy
-  drum.last = { count: drum.count, height, past: drum.past }
-  if (drum.top) drum.marks[drum.count] = drum.last
-  Object.assign(drum, { state, time: 0, vy: 0, past: 0 })
-  if (state === 'hang') return 'bough'
-  Object.assign(drum, { feet: drum.y, dentSpeed: Math.min(4.5, hit * 0.45) })
-  return 'landed'
+  if (drum.vy >= 0 || drum.feet > drum.y) return
+  land(drum)
+  events.push('landed')
 }
 // Hand over hand along the bough; at its end the feet stand on the cliff.
-function hang(drum, dir, dt) {
-  hopAlone(drum, dt)
-  const feet = towards(drum.feet, DRUM.bough, 1.2 * dt), x = Math.max(0, drum.x + dir * WALK * dt)
+function hang(drum, dir, dt, events) {
+  const feet = towards(drum.feet, BOUGH, 1.2 * dt), x = Math.max(0, drum.x + dir * WALK * dt)
   Object.assign(drum, { vx: (x - drum.x) / dt, vy: (feet - drum.feet) / dt, x, feet })
-  if (x < DRUM.along || feet < DRUM.bough) return null
+  if (x < DRUM.along || feet < BOUGH) return
   Object.assign(drum, { state: 'land', time: 0, vx: 0, vy: 0 })
-  return 'over'
+  events.push('over')
 }
-// `dir` is the arrow that is held. Returns `hooked` when the weights have been changed, `falls` when the catches open, `boom`
-// when the drum meets the springs, `thrown` when the child leaves it, `slipped` when they knock against the bough too fast, `bough`
-// when they hold it, `over` on the cliff, `landed` back on the drum, `thud` when the drum hops alone.
+function haulUp(drum, dt) {
+  const { y, q } = drum, near = Math.max(0, Math.min(y, q.h - y))
+  drum.y = towards(y, q.h, Math.min(RAISE, 0.1 + Math.sqrt(2 * SOFT * near)) * dt)
+  if (drum.y === q.h) drum.state = 'ready'
+}
+// `dir` is the arrow that is held. Returns what happens: `falls` when the catches open, `boom` when the drum meets the springs, `thrown`
+// when the child leaves it, `tops` at the top of a flight that is too low, `slipped` when the hands knock against the bough too fast,
+// `bough` when they hold it, `over` on the cliff, `landed` back on the drum, `thud` when the drum hops alone.
 export function stepDrum(drum, dir, dt) {
+  const events = []
   if (drum.state !== 'blow') stepDent(drum, dt)
   stepBend(drum, dt)
-  drum.time += drum.state === 'fly' || drum.state === 'blow' ? 0 : dt
-  if (drum.state === 'down') {
-    if (drum.y === DRUM.drop && drum.time < PULL) return null
-    winch(drum, 0, LOWER, dt)
-    if (drum.y > 0) return null
-    Object.assign(drum, { state: 'wait', time: 0, count: drum.set })
-    return 'hooked'
+  drum.time += dt
+  if (['fly', 'hang', 'land'].includes(drum.state)) hopOn(drum, dt, events)
+  for (let act = ACTS[drum.state]; act && drum.time >= act.lasts(drum); act = ACTS[drum.state]) {
+    const rest = drum.time - act.lasts(drum)
+    Object.assign(drum, { state: act.then, time: rest, ...act.ends?.(drum) })
+    if (act.event) events.push(act.event)
+    if (drum.state === 'fly') hopOn(drum, rest, events)
   }
-  if (drum.state === 'wait') {
-    if (drum.count !== drum.set) {
-      Object.assign(drum, { count: drum.set, time: 0 })
-      return 'hooked'
-    }
-    if (drum.time > CLICK) drum.state = 'up'
-    return null
-  }
-  if (drum.state === 'land') {
-    const thud = hopAlone(drum, dt)
-    if (drum.time > REST && drum.y === 0) drum.state = 'up'
-    return thud
-  }
-  if (drum.state === 'up') {
-    winch(drum, DRUM.drop, RAISE, dt)
-    if (drum.y === DRUM.drop) drum.state = 'ready'
-    return null
-  }
-  if (drum.state === 'step') {
-    const t = Math.min(1, drum.time / STEP), x = drum.from * (1 - t * t * (3 - 2 * t))
-    Object.assign(drum, { vx: (x - drum.x) / dt, x, feet: drum.y })
-    if (t === 1) Object.assign(drum, { state: 'stamp', time: 0, vx: 0 })
-    return null
-  }
-  if (drum.state === 'stamp') {
-    if (drum.time < STAMP) return null
-    Object.assign(drum, { state: 'fall', v: 0, dentSpeed: 1.1 })
-    return 'falls'
-  }
-  if (drum.state === 'fall') return fall(drum, dt)
-  if (drum.state === 'blow') return blow(drum, dt)
-  if (drum.state === 'fly') return fly(drum, dt)
-  return drum.state === 'hang' ? hang(drum, dir, dt) : null
+  if (PLACES[drum.state]) Object.assign(drum, PLACES[drum.state](drum))
+  else if (drum.state === 'fly') fly(drum, events)
+  else if (drum.state === 'hang') hang(drum, dir, dt, events)
+  else if (drum.state === 'up') haulUp(drum, dt)
+  else if (drum.state === 'land' && drum.time > REST && drum.y === 0) Object.assign(drum, { state: 'up', plan: null })
+  return events
 }

@@ -12,7 +12,7 @@ import { random, rough } from './parts.js'
 
 // Between the wheel and the lever the usual forest gives way to the fallen one, as in mist that gets thicker: the farthest of its
 // layers goes first and comes back last. Every tree fades as a whole, so that none is cut. Places of the camera, metres.
-const GOES = { from: 130, long: 7, later: 1 }, COMES = { from: 163.4, long: 8.6, sooner: 0.8 }
+const GOES = { from: STAR.x - 18.3, long: 7, later: 1 }, COMES = { from: DRUM.x + 3.45, long: 8.6, sooner: 0.8 }
 // How much of the usual forest is still there; `row` counts its layers from the farthest to the nearest.
 export const forestLeft = (x, row) =>
   1 - smooth((x - GOES.from - row * GOES.later) / GOES.long) + smooth((x - COMES.from + row * COMES.sooner) / COMES.long)
@@ -176,11 +176,14 @@ function wrecks(g, next) {
 
 // Each picture stands as far behind the star as its `p` tells: 1 would be the plane of the path. `from` and `to` are the
 // distances of the camera from the star between which the mist takes it.
+// Between the star and the drum it lies on, as long as the way there is.
+const HALF = (DRUM.x - STAR.x) / 2
 const PICTURES = {
   ridges: { at: STAR.x, p: 0.14, left: 11, right: 11, high: 4, low: 1.2, sharp: 92, blur: 1.2, from: 6, to: 11, draw: ridges },
   beyond: { at: DRUM.x, p: 0.14, left: 10, right: 10, high: 4, low: 1.2, sharp: 92, blur: 1.4, from: 4, to: 8, draw: beyond },
   poles: { at: STAR.x, p: 0.17, left: 5, right: 5.5, high: 5, low: 0.8, sharp: 92, blur: 1.2, from: 6, to: 11, draw: poles },
   wrecks: { at: STAR.x, p: 0.3, left: 11, right: 11, high: 5.4, low: 1, sharp: 96, blur: 1.1, from: 6, to: 11, draw: wrecks },
+  between: { at: STAR.x + HALF, p: 0.14, left: 11, right: 11, high: 4, low: 1.2, sharp: 92, blur: 1.4, from: HALF - 10, to: HALF - 5, draw: beyond },
 }
 // On a very wide screen the ends of a picture come into view: there it is lost in the mist.
 function fadeSides(g, left, right, high, low) {

@@ -20,6 +20,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3CradialGradient id='a' cy='.58' r='.62'%3E%3Cstop stop-color='%23f7f9f5'/%3E%3Cstop offset='.5' stop-color='%23bcc5c1'/%3E%3Cstop offset='1' stop-color='%234c5654'/%3E%3C/radialGradient%3E%3Crect width='32' height='32' rx='6' fill='url(%23a)'/%3E%3Cg stroke='%230c0e0e' fill='none'%3E%3Cpath d='M9.8 12C9 1.8 23 1.8 22.2 12' stroke-width='1.7'/%3E%3Cpath d='M10.7 12.5h10.6l-.6 12.4h-9.4z' fill='%23fff' stroke-width='1.7'/%3E%3Cpath d='M16 21.8c-2-1.5-1.2-3.4 0-5.4 1.2 2 2 3.9 0 5.4z' fill='%230c0e0e' stroke='none' opacity='.34'/%3E%3C/g%3E%3Cpath d='M8 13.3 12.5 7.9h7L24 13.3zM7.8 29l2.2-4.8h12L24.2 29z' fill='%230c0e0e'/%3E%3C/svg%3E">
 <style>
 @import '/src/night/type.css';
+@import '/src/night/slate.css';
 :root { --voice:Piazzolla, Georgia, serif; --hand:Caveat, Piazzolla, cursive; --chalk:#f2f4ef; --ink:#0c0e0e; --paper:#e9ece8; --faint:#3a4140 }
 * { box-sizing:border-box }
 html, body { margin:0; height:100%; background:#000; overflow:hidden; overscroll-behavior:none; touch-action:manipulation }
@@ -29,6 +30,7 @@ body { color:var(--ink); font:500 18px/1.4 var(--voice); font-variant-numeric:li
 .finished #hud, .finished #law { display:none }
 .finished #end { opacity:1; visibility:visible }
 #end p { margin:0; font-size:min(34px, 8.4vw); font-weight:800; line-height:1.2 }
+#end #solved { margin-top:-8px; font-size:20px; font-weight:500 }
 #end button { font:700 18px/1 var(--voice); color:inherit; background:none; border:1px solid currentColor; border-radius:3px; min-height:46px; padding:2px 22px 0; cursor:pointer }
 #end button:hover { background:var(--ink); color:var(--paper) }
 #end button:focus-visible { outline:2px solid var(--ink); outline-offset:3px }
@@ -51,10 +53,12 @@ button kbd { font:700 1.25em/0 var(--hand); opacity:.62; margin:0 -.2em 0 .12em;
 #task { margin:0; font-size:25px; font-weight:800; line-height:1.16; text-wrap:balance; text-shadow:0 0 2px rgba(6,8,8,.55), 0 1px 8px rgba(6,8,8,.8) }
 /* Dark plates cut out by hand: no side of them is quite straight. */
 #clue, #tools button { position:relative; isolation:isolate }
-#clue::before, #tools button::before { content:''; position:absolute; inset:0; z-index:-1; background:rgba(6,8,8,.62); clip-path:polygon(2px 1px, 23% 0, 58% 2px, 86% 0, calc(100% - 1px) 1px, 100% 41%, calc(100% - 2px) 100%, 69% calc(100% - 2px), 34% 100%, 1px calc(100% - 1px), 0 56%) }
+#clue::before, #news::before, #tools button::before { content:''; position:absolute; inset:0; z-index:-1; background:rgba(6,8,8,.62); clip-path:polygon(2px 1px, 23% 0, 58% 2px, 86% 0, calc(100% - 1px) 1px, 100% 41%, calc(100% - 2px) 100%, 69% calc(100% - 2px), 34% 100%, 1px calc(100% - 1px), 0 56%) }
 #clue { display:flex; gap:10px; margin:12px 0 0; padding:10px 14px 9px; font-size:18px; line-height:1.36 }
 #clue[hidden] { display:none }
-#clueText { flex:1; text-wrap:pretty }
+#clueText { flex:1; margin:0; text-wrap:pretty }
+/* On a low screen it stands in the hint, which takes the place of the buttons. */
+#clueNext { display:none }
 #clueClose { position:relative; flex:none; align-self:flex-start; display:grid; place-items:center; width:26px; height:26px; margin:-1px -7px 0 0; padding:0; color:inherit; background:none; border:0; opacity:.72; cursor:pointer }
 #clueClose:active { opacity:1 }
 /* Easy to hit, although the cross is small. */
@@ -69,6 +73,18 @@ button kbd { font:700 1.25em/0 var(--hand); opacity:.62; margin:0 -.2em 0 .12em;
 #law { position:fixed; top:18px; right:max(20px, env(safe-area-inset-right)); width:min(436px, calc(100vw - 40px)); max-height:calc(100dvh - 36px); overflow:auto; padding:20px 22px; box-shadow:0 12px 40px rgba(0,0,0,.45) }
 article h2 { margin:0 0 8px; font-size:25px; font-weight:800; line-height:1.15 }
 article p { margin:0 0 10px }
+/* The sketch with the note of the hand, and the words of a law: on a narrow page they follow each other in the order of reading. */
+.law { display:flex; flex-direction:column }
+.law > div { display:contents }
+.law h2 { order:1 }
+.law svg { order:2 }
+.law p { order:3 }
+.law .formula { order:4 }
+.law .note { order:5 }
+.law > :not(.law-side, .law-words) { order:6; align-self:flex-start }
+/* While there is more under its edge, the page fades out there. */
+#law::after { content:''; display:block; position:sticky; bottom:-20px; z-index:1; height:52px; margin:-52px -22px 0; pointer-events:none; background:linear-gradient(rgb(233 236 232 / 0), var(--paper) 88%); opacity:0; transition:opacity .2s }
+#law.below::after { opacity:1 }
 /* What a person would write into a notebook with their own hand. */
 article svg { display:block; width:100%; margin:0 0 12px; font:700 17px var(--hand) }
 article .formula { white-space:pre-line; text-wrap:balance; font:700 26px/1.2 var(--hand); padding:7px 0 9px; border-block:1px solid rgba(12,14,14,.25) }
@@ -81,22 +97,79 @@ article .pi svg { display:inline-block; width:.46em; height:.46em; margin:0 .02e
 #law button, #notebook button { font:700 17px/1 var(--voice); color:var(--paper); background:var(--ink); border:0; border-radius:2px; min-height:42px; padding:1px 17px 0; cursor:pointer }
 #lawClose { margin-top:6px }
 #law button:focus-visible, #notebook button:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
-#notebook { width:min(740px, calc(100vw - 32px)); max-height:min(82vh, 780px); padding:24px 26px; overflow:auto }
+/* The notebook: a row of tabs, and under it the page with the slate beside it. A small screen shows one of them at a time. */
+#notebook { width:min(740px, calc(100vw - 32px)); height:min(88vh, 820px); max-height:none; padding:0; overflow:hidden }
+#notebook.calculates { width:min(1120px, calc(100vw - 32px)) }
+#notebook[open] { display:grid; grid-template:auto minmax(0, 1fr) / minmax(0, 1fr) }
+#notebook > header { grid-column:1 / -1 }
+#sheet, #all { overflow:auto; overscroll-behavior:contain; padding:18px 26px 26px }
+#sheet:focus { outline:none }
+#bench { display:none; padding:18px 26px 22px 0 }
+#all, #notebook[data-tab=all] #sheet, #notebook[data-tab=slate] #sheet { display:none }
+#notebook[data-tab=all] #all { display:block }
+#notebook[data-tab=slate] #bench { display:block; padding-left:26px }
+@media (min-width:900px) and (min-height:560px) {
+  #tabs [data-tab=slate] { display:none }
+  #notebook.calculates:is([data-tab=page], [data-tab=signs]) { grid-template-columns:minmax(0, 1fr) 420px }
+  #notebook.calculates:is([data-tab=page], [data-tab=signs]) #bench { display:block }
+  /* The own lines of the lost night stand beside the way in which it could have been won. */
+  [data-tab=past] .sheet { max-width:none; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 400px); column-gap:44px; align-items:start }
+  [data-tab=past] .sheet > * { grid-column:1; min-width:0 }
+  [data-tab=past] .sheet > .own { grid-column:2; grid-row:2 / span 40; margin-top:24px }
+}
 #notebook:focus-visible { outline:none }
 #notebook::backdrop { background:rgba(0,0,0,.6) }
-#notebook header { position:sticky; top:-24px; z-index:1; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 16px; margin:-24px -26px 18px; padding:20px 26px 14px; background:var(--paper) }
+#notebook header { display:flex; align-items:center; gap:6px 20px; padding:18px 26px 12px; border-bottom:1px solid rgba(12,14,14,.25) }
+#tabs { flex:1; display:flex; flex-wrap:wrap; gap:0 4px }
+#notebook #tabs button { min-height:44px; padding:2px 9px 0; color:var(--ink); background:none }
+#notebook #tabs button[aria-current=true] { background:linear-gradient(var(--ink), var(--ink)) 50% calc(100% - 7px) / calc(100% - 18px) 2px no-repeat }
+#notebookClose svg { display:none }
+/* The words of a sheet. */
+.sheet { max-width:660px; margin:0 auto }
+.sheet h2 { font-size:29px }
+.sheet h3 { margin:24px 0 7px; font-size:20px; font-weight:800; line-height:1.2 }
+.sheet p { text-wrap:pretty }
+.sheet b { font-weight:800 }
+.whole { white-space:nowrap }
+.sheet .formula { margin-block:4px 14px }
+article.sheet > svg { max-width:460px; margin:4px 0 14px }
+.terms { margin:0 0 12px }
+.term { padding:7px 0; border-top:1px solid rgba(12,14,14,.16) }
+.term dt { display:flex; align-items:baseline; gap:10px }
+.term dd { margin:0 }
+.term-name { font-weight:800 }
+:is(.term-letter, .term-unit) { font:700 25px/1 var(--hand) }
+.term-unit { margin-left:auto }
+.term-unit svg { display:inline-block; width:auto; height:.86em; margin:0; fill:none; stroke:currentColor; stroke-width:1.8 }
+.steps { margin:0 0 12px; padding:0; list-style:none }
+.steps li { padding:5px 0 }
+.step-name { display:block; color:var(--faint); font-size:16px; line-height:1.2 }
+.step-line { font:700 25px/1.2 var(--hand) }
+.step-line .slate-drawn svg { width:auto; margin:0 .04em; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round }
+.own { margin:20px 0 14px; padding:1px 16px 5px; background:rgba(12,14,14,.055) }
+.own h3 { margin-top:14px }
 #notebook h1 { margin:0; font-size:31px; font-weight:800; line-height:1.1 }
-#keys { flex-basis:100%; margin:0; font-size:16px; color:var(--faint) }
+#keys { margin:0 0 10px; font-size:16px; color:var(--faint) }
 #pages { display:grid; gap:32px }
 #pages section { display:grid; gap:16px }
+#pages :is(h3, .older) { margin:0 }
+#pages h3 { font-size:21px; font-weight:800; line-height:1.2 }
+#pages .goes { display:flex; flex-wrap:wrap; gap:8px }
+#pages .older { margin-top:-12px; color:var(--faint) }
 #pages article h2 { font-size:21px }
 #pages section > h2 { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 16px; margin:0; font-size:25px; font-weight:800; line-height:1.2 }
 #pages section > h2 span { font:700 21px/1 var(--hand); color:var(--faint) }
-#origin, #later, #made { margin:0 0 22px; font-size:16px; color:var(--faint); text-wrap:pretty }
-#later { margin:26px 0 0 }
+#origin, #closing, #made { margin:0 0 22px; font-size:16px; color:var(--faint); text-wrap:pretty }
+#closing { margin:26px 0 0 }
 #made { margin:10px 0 0 }
 :is(#origin, #made) a { color:inherit }
 #notebook a:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+#news { position:relative; isolation:isolate; width:fit-content; margin:12px 0 0; padding:8px 14px 7px; font-size:17px; line-height:1.3; white-space:pre-line }
+#clue:not([hidden]) ~ #news { display:none }
+#news.fades { opacity:0; transition:opacity .8s }
+/* The notebook has something new: the button lights up once and stays warm until it is opened. */
+#tools .news { color:#ffd27a; animation:news 2.4s ease-in-out 1.2s 1 backwards }
+@keyframes news { 0% { color:var(--chalk) } 45% { color:#fff0cf; text-shadow:0 0 14px #ffd27a, 0 0 30px #ffb84d } 100% { color:#ffd27a } }
 #turn { display:none; margin:12px 0 0; font-size:16px; text-shadow:0 1px 6px rgba(6,8,8,.8) }
 /* On a touch screen the look of the pointer would stay on a button after the tap. */
 @media (hover:hover) {
@@ -124,37 +197,70 @@ article .pi svg { display:inline-block; width:.46em; height:.46em; margin:0 .02e
   #law { top:auto; bottom:14px; right:14px; width:calc(100vw - 28px); max-height:calc(100dvh - 28px); padding:16px 18px }
 }
 @media (min-width:640px) {
-  #pages article:has(svg) { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); column-gap:24px; align-items:start }
-  #pages article:has(svg) > :not(svg) { grid-column:2; justify-self:start }
-  #pages article svg { grid-column:1; grid-row:1 / span 5; margin:0 }
+  #pages .law { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); column-gap:24px; align-items:start }
+  #pages .law > div { display:block }
+  #pages .law > .goes { display:flex; grid-column:2 }
 }
 @media (min-width:640px) and (max-height:520px) {
-  #task { font-size:21px }
-  #clue { font-size:16px }
-  /* The view looks down into the pit here, and the hero stands high in it: a wide plate leaves their head free. */
-  [data-task=throw] #hud { max-width:calc(100vw - 2 * max(20px, env(safe-area-inset-left))) }
-  /* Here the pole and the bough begin near the middle of the screen: a narrow hint leaves them and the hero free. */
-  :is([data-task=wheel], [data-task=star], [data-task=drum]) :is(#task, #clue) { max-width:326px }
-  [data-task=star] #task { max-width:240px }
+  /* Below the buttons it would lie on the boards of the machines. */
+  #news { padding:5px 12px 4px; font-size:16px; line-height:1.2 }
+  /* The title and the buttons stand in one row, and an open hint is wide and flat in their place: the signs of the machines hang under it. */
+  #hud { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 16px; max-width:none; right:max(20px, env(safe-area-inset-right)) }
+  #task { max-width:min(286px, 100%); font-size:21px }
+  #tools, #news { margin-top:0 }
+  #news { order:1 }
+  #hud::after { content:''; flex-basis:100%; height:0; margin-top:-8px }
+  #clue { max-width:600px; font-size:16px; line-height:1.3; padding:8px 14px 7px }
   #law { top:12px; bottom:auto; right:max(14px, env(safe-area-inset-right)); width:min(660px, calc(100vw - 28px)); max-height:calc(100dvh - 24px); padding:14px 18px; font-size:16px; line-height:1.32 }
-  #law article { display:grid; grid-template-columns:minmax(0, 250px) minmax(0, 1fr); column-gap:20px; align-items:start }
-  #law article > :not(svg) { grid-column:2 }
-  #law article svg { grid-column:1; grid-row:1 / span 4; margin:0 }
-  #law article .formula { font-size:23px }
-  #law article .note { font-size:19px; margin-bottom:0 }
+  #law .law { display:grid; grid-template-columns:minmax(0, 250px) minmax(0, 1fr); column-gap:20px }
+  #law .law > div { display:block }
+  #law .law-side { padding-bottom:50px }
+  #law .law-words :last-child { margin-bottom:0 }
+  #law .law svg { margin-bottom:8px }
+  #law .law .formula { font-size:23px }
+  #law .law .note { font-size:19px; margin-bottom:0 }
   #lawClose { position:absolute; left:18px; bottom:14px; margin:0 }
+  #law::after { bottom:-14px; margin-inline:-18px }
 }
-/* On a low screen an open hint takes the place of the title, or its buttons would lie on those for the thumbs. */
-@media (max-height:380px) {
-  #task:has(+ #clue:not([hidden])) { display:none }
+/* On a low screen an open hint takes the place of the title and of the buttons, so that the machine under it stays free. */
+@media (max-height:520px) {
+  #task:has(+ #clue:not([hidden])), #clue:not([hidden]) ~ #tools { display:none }
   #task + #clue { margin-top:0 }
+  #clueNext { display:block; flex:none; align-self:flex-end; position:relative; min-height:26px; padding:0; font:700 15px/1 var(--voice); color:inherit; background:none; border:0; border-bottom:1px solid; cursor:pointer; white-space:nowrap }
+  #clueNext::after { content:''; position:absolute; inset:-10px }
 }
 @media (min-width:640px) and (max-height:380px) {
-  :is([data-task=wheel], [data-task=star], [data-task=drum]) #clue { font-size:15px; line-height:1.3 }
+  #law { padding:11px 16px }
+  #law article h2 { margin-bottom:4px; font-size:22px }
+  #law article p { margin-bottom:6px }
+  #law article .formula { font-size:20px; line-height:1.15; padding:4px 0 5px }
+  #law article .note { font-size:17px }
 }
 @keyframes calls { 50% { background:rgb(255 210 122 / .28) } }
 @media (max-width:480px) { #end { --top:15vh } }
 @media (max-height:480px) { #end { --top:9vh; gap:16px } }
+/* A phone gives the whole screen to the notebook. */
+@media not all and (min-width:900px) and (min-height:560px) {
+  #notebook.calculates { width:100vw; height:100dvh; max-width:none; border-radius:0 }
+  #notebook.calculates header { padding:max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 2px max(8px, env(safe-area-inset-left)); position:relative }
+  .calculates #notebookClose span { display:none }
+  .calculates #notebookClose svg { display:block }
+  #notebook.calculates #notebookClose { align-self:flex-start; min-height:44px; padding:0 12px; color:inherit; background:none }
+  .calculates #notebookTitle { position:absolute; clip-path:inset(50%) }
+  .calculates #tabs { gap:0 }
+  #notebook.calculates :is(#sheet, #all) { padding:14px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) }
+  #notebook.calculates[data-tab=slate] #bench { padding:8px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)) }
+}
+@media (max-width:560px) {
+  #notebook header { position:relative; padding:8px 12px 2px }
+  #notebook header h1 { position:absolute; clip-path:inset(50%) }
+  #notebookClose span { display:none }
+  #notebookClose svg { display:block }
+  #notebook #notebookClose { align-self:flex-start; min-height:44px; padding:0 12px; color:inherit; background:none }
+  #notebook #tabs button { font-size:16px; padding-inline:7px }
+  #sheet, #all { padding:14px 16px 24px }
+}
+@media (prefers-reduced-motion:reduce) { #tools .news { animation:none } }
 @media (prefers-reduced-motion:reduce) { #end, #wait { transition:none } #touch .calls { animation:none } }
 </style>
 </head>
@@ -162,12 +268,13 @@ article .pi svg { display:inline-block; width:.46em; height:.46em; margin:0 .02e
 <canvas id="view" role="img" aria-label="Ребёнок с фонарём идёт по ночному лесу"></canvas>
 <section id="hud">
   <h1 id="task" aria-live="polite"></h1>
-  <p id="clue" aria-live="polite" hidden><span id="clueText"></span><button id="clueClose" aria-label="Убрать подсказку"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.8C7 6.9 10.9 10.8 14.6 14.7M14.2 3.3C10.6 6.9 7.2 10.7 3.3 14.3"/></svg></button></p>
+  <div id="clue" aria-live="polite" hidden><p id="clueText"></p><button id="clueNext"></button><button id="clueClose" aria-label="Убрать подсказку"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.8C7 6.9 10.9 10.8 14.6 14.7M14.2 3.3C10.6 6.9 7.2 10.7 3.3 14.3"/></svg></button></div>
   <div id="tools">
     <button id="hint">Подсказка <kbd>H</kbd></button>
     <button id="lens" aria-pressed="true">Силы <kbd>Q</kbd></button>
     <button id="book">Тетрадь <kbd>N</kbd></button>
   </div>
+  <p id="news" hidden></p>
   <p id="turn">Поверни телефон: так видно всю загадку.</p>
 </section>
 <aside id="law" aria-live="polite" hidden>
@@ -176,13 +283,21 @@ article .pi svg { display:inline-block; width:.46em; height:.46em; margin:0 .02e
 </aside>
 <dialog id="notebook" aria-labelledby="notebookTitle" autofocus tabindex="-1">
   <header>
-    <h1 id="notebookTitle">Тетрадь</h1><button id="notebookClose">Закрыть</button>
-    <p id="keys">← → ходить, ↑ прыгать, E фонарь и&nbsp;машины, R начать задачу заново</p>
+    <h1 id="notebookTitle">Тетрадь</h1>
+    <nav id="tabs" aria-label="Страницы тетради">
+      <button data-tab="page">Страница</button><button data-tab="slate">Доска</button><button data-tab="past">Прошлая ночь</button><button data-tab="signs">Знаки и&nbsp;единицы</button><button data-tab="all">Все задачи</button>
+    </nav>
+    <button id="notebookClose" aria-label="Закрыть"><span>Закрыть</span><svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.8C7 6.9 10.9 10.8 14.6 14.7M14.2 3.3C10.6 6.9 7.2 10.7 3.3 14.3"/></svg></button>
   </header>
+  <div id="sheet" tabindex="-1"></div>
+  <div id="bench"></div>
+  <div id="all">
+  <p id="keys">← → ходить, ↑ прыгать, E фонарь и&nbsp;машины, R начать задачу заново</p>
   <p id="origin">Главы идут по порядку открытого учебника <a id="source" target="_blank" rel="noopener"></a>. Задачи и&nbsp;тексты придуманы для этой игры.</p>
   <div id="pages"></div>
-  <p id="later"></p>
+  <p id="closing"></p>
   <p id="made">В игре работает движок Rapier, тексты набраны шрифтами Piazzolla и&nbsp;Caveat. <a href="./licences.txt" target="_blank">Лицензии</a></p>
+  </div>
 </dialog>
 <div id="touch">
   <button data-action="left" aria-label="Влево"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13.5C15.5 12.7 9.5 12.8 5 13.1M11 7C9.2 9.3 7.2 11.3 5 13.1c2.4 1.6 4.4 3.5 6.2 6"/></svg></button>
@@ -190,7 +305,7 @@ article .pi svg { display:inline-block; width:.46em; height:.46em; margin:0 .02e
   <button data-action="use" aria-label="Фонарь"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a4 4 0 0 1 8 0M7 10l3-4h6l3 4zM8 10v11h10V10M13 12.4c1.5 1.5 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .5-2.1 2-3.6z"/></svg></button>
   <button data-action="jump" aria-label="Прыжок"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.3 21C12.7 15.5 12.8 9.5 13 5M7 11.1c2.3-1.8 4.3-3.9 6-6.1 1.6 2.4 3.5 4.4 6 6.2"/></svg></button>
 </div>
-<div id="end"><p>Продолжение следует</p><button id="again">Пройти ещё раз</button></div>
+<div id="end"><p>Дорога пройдена, фонарь горит</p><p id="solved" hidden></p><button id="unsolved" hidden>К первой нерешённой</button><button id="again">Пройти ещё раз</button></div>
 <div id="wait">
   <svg viewBox="-90 -16 180 330" role="progressbar" aria-label="Игра загружается" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <radialGradient id="shine"><stop offset="0" stop-color="#e2e2d6" stop-opacity=".95"/><stop offset=".06" stop-color="#e2e2d6" stop-opacity=".8"/><stop offset=".13" stop-color="#e2e2d6" stop-opacity=".6"/><stop offset=".21" stop-color="#e2e2d6" stop-opacity=".42"/><stop offset=".3" stop-color="#e2e2d6" stop-opacity=".285"/><stop offset=".4" stop-color="#e2e2d6" stop-opacity=".18"/><stop offset=".52" stop-color="#e2e2d6" stop-opacity=".1"/><stop offset=".66" stop-color="#e2e2d6" stop-opacity=".045"/><stop offset=".82" stop-color="#e2e2d6" stop-opacity=".013"/><stop offset="1" stop-color="#e2e2d6" stop-opacity="0"/></radialGradient>

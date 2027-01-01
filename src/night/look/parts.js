@@ -23,7 +23,7 @@ export function wind(time, x) {
   const gust = Math.max(0, Math.sin(time * 0.37 - x * 0.09)) ** 4
   return Math.sin(time * 1.1 + x * 0.8) * 0.3 + Math.sin(time * 2.9 + x * 1.9) * (0.08 + gust * 0.16) + gust
 }
-const blend = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
+export const blend = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
 
 export function createPen(g) {
   let light = { x: 0, y: -99, color: LIGHT.empty, reach: 2.6 }
@@ -56,6 +56,8 @@ export function createPen(g) {
     },
     sees: (from, to) => to > view.left - 1 && from < view.right + 1,
     glow: fall,
+    // Pixels in a metre.
+    scale: () => view.scale ?? 100,
     lamp: () => light,
     // Draws in the frame of a body, with the light turned into that frame.
     frame(x, y, angle, draw) {
@@ -116,11 +118,19 @@ export function createPen(g) {
       g.stroke()
     },
     tracePath(path, width = 0.013, alpha = 1) {
-      g.globalAlpha = alpha
+      const outer = g.globalAlpha
+      g.globalAlpha = outer * alpha
       g.strokeStyle = shine()
       g.lineWidth = width
       g.stroke(path)
-      g.globalAlpha = 1
+      g.globalAlpha = outer
+    },
+    // What is drawn here is paler by `share`, as things in the mist are.
+    faded(share, draw) {
+      const outer = g.globalAlpha
+      g.globalAlpha = outer * share
+      draw()
+      g.globalAlpha = outer
     },
     traceRing(x, y, r, width = 0.012) {
       g.strokeStyle = shine()

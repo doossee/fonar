@@ -1,10 +1,7 @@
 import { TAU } from '../units.js'
-import { GROUND, BELTS, LOG, BUTTON, PLATE, LEVER, CRATE_BANK } from '../world.js'
-import { CART } from '../cart.js'
-import { DRUM } from '../drum.js'
-import { SWING } from '../swing.js'
-import { SLOPE } from '../slope.js'
-import { THROW } from '../throw.js'
+import { AT } from '../way.js'
+import { LANDS } from '../lands/index.js'
+import { BELTS, GROUND } from '../world.js'
 import { clamp } from './ease.js'
 import { INK, random, rgba, rough, wind } from './parts.js'
 import { HANGING, TUFTS, drawFloating, drawPitEdges } from './pit.js'
@@ -14,17 +11,24 @@ import { RELICS } from './relics.js'
 import { rockCracks, rockEdge } from './rock.js'
 import { bareStone, drawShaftEdges, dressed, hewnWall } from './shaft.js'
 import { follow } from './shapes.js'
+import { seedOf, soilStart } from './soil.js'
 
 const CELL = 4
 export const BOTTOM = -12
-const next = random(99)
+// Every piece of land has streams of chance of its own, one for each kind of work, so that no place changes another one.
+let chance
+const next = () => chance()
+const begin = (work, piece) => { chance = random(seedOf(work, piece)) }
+// The unevenness goes with the place as well: where a point of a piece is in the soil.
+const inSoil = ({ place }, x) => x - AT[place] + soilStart(place)
 const pick = (a, b) => a + next() * (b - a)
 
 // Land and the beds of the belts, joined into masses with pits between them.
-// The wagon track lies in a bed: the feet and the wheels are on the heads of its rails, the ground is lower.
-const BED = { ...GROUND.find((piece) => piece.x0 === 42), deep: 0.1 }
-const LAND = GROUND.map((piece) => (piece.x0 === BED.x0 ? { ...piece, top: piece.top - BED.deep } : piece))
-const PIECES = [...LAND, ...BELTS.map(({ x0, x1, top }) => ({ x0, x1, top: top - 0.52, belt: true }))].sort((a, b) => a.x0 - b.x0)
+const PIECES = [
+  ...GROUND.map(({ deep = 0, ...piece }) => ({ ...piece, top: piece.top - deep, rails: deep > 0 })),
+  ...BELTS.map(({ place, x0, x1, top }) => ({ place, x0, x1, top: top - 0.52, belt: true })),
+].sort((a, b) => a.x0 - b.x0)
+for (const id of Object.keys(AT)) PIECES.filter(({ place }) => place === id).forEach((piece, i) => { piece.index = i })
 const MASSES = PIECES.reduce((list, piece) => {
   const last = list.at(-1)
   if (last && Math.abs(last.at(-1).x1 - piece.x0) < 1e-6) last.push(piece)
@@ -33,62 +37,64 @@ const MASSES = PIECES.reduce((list, piece) => {
 }, [])
 const LEFT_WALL = MASSES[0][0].x0
 
+begin('rock', PIECES[0])
 const ROCK = rockEdge(LEFT_WALL, pick)
 // The wall of a pit, eaten away under the lip. `into` points to the land.
-function cliff(x, top, into) {
+function cliff(piece, x, into) {
+  const { top } = piece, seed = inSoil(piece, x)
   const list = [[x, top - 0.05]]
   for (let y = top - 0.22; y > BOTTOM; y -= pick(0.16, 0.42))
-    list.push([x + into * Math.max(0.005, Math.min(0.16, (top - y) * 0.11) + rough(y * 1.9, x) * 0.055), y])
+    list.push([x + into * Math.max(0.005, Math.min(0.16, (top - y) * 0.11) + rough(y * 1.9, seed) * 0.055), y])
   return [...list, [x + into * 0.1, BOTTOM]]
 }
-// Walls along which a machine runs or on which it is fastened: they are nearly flat and nothing grows out of them.
-const TIGHT = [BED.x0, SLOPE.topX + 2.1]
-const tight = (x) => TIGHT.some((at) => Math.abs(at - x) < 0.05)
 // The wall between two pieces of land of different height, from its foot up. It is worn into the higher piece,
 // most of all under the edge; where the child can lean on it, it stays close to the straight wall of the physics.
-function step(x, low, high, into) {
-  const list = [], deep = tight(x) ? 0.4 : 1.3
+function step(piece, low, high, into) {
+  const { x0: x, tight } = piece, list = [], deep = tight ? 0.4 : 1.3, seed = inSoil(piece, x)
   for (let y = low + 0.06; y < high - 0.1; y += pick(0.1, 0.24)) {
     const worn = deep * (0.25 + 0.75 * ((y - low) / (high - low)) ** 2)
-    list.push([x + into * Math.max(0, (rough(y * 3.1, x) * 0.045 + 0.034) * worn), y])
+    list.push([x + into * Math.max(0, (rough(y * 3.1, seed) * 0.045 + 0.034) * worn), y])
   }
   return [...list, [x + into * 0.004, high - 0.035], [x + into * 0.03, high - 0.004]]
 }
-function crown({ x0, x1, top, belt }) {
+function crown(piece) {
+  const { x0, x1, top, belt } = piece
   if (belt) return [[x0, top], [x1, top]]
   const list = [[x0, top]]
-  for (let x = x0 + pick(0.12, 0.3); x < x1 - 0.12; x += pick(0.14, 0.36)) list.push([x, top + Math.max(-0.004, rough(x * 2.6, 3) * 0.013)])
+  for (let x = x0 + pick(0.12, 0.3); x < x1 - 0.12; x += pick(0.14, 0.36)) list.push([x, top + Math.max(-0.004, rough(inSoil(piece, x) * 2.6, 3) * 0.013)])
   return [...list, [x1, top]]
 }
 const tops = [], steps = []
-// All chance comes from one stream: a place with a wall of its own still takes its part of it, or every other place would change.
-const pitWall = (x, top, into) => {
-  const worn = cliff(x, top, into)
-  return wallOf(x) ?? worn
+const pitWall = (work, piece, x, into) => {
+  begin(work, piece)
+  return wallOf(x) ?? cliff(piece, x, into)
 }
 const lands = MASSES.map((mass, i) => {
-  const outline = [], left = i ? pitWall(mass[0].x0, mass[0].top, 1) : null
+  const outline = [], left = i ? pitWall('left', mass[0], mass[0].x0, 1) : null
   if (left) outline.push(...left.toReversed())
   else {
     outline.push([LEFT_WALL - 14, BOTTOM], [LEFT_WALL - 14, 20])
     outline.push(...ROCK)
   }
   mass.forEach((piece, k) => {
-    const points = dressed(piece, crown(piece)), before = mass[k - 1]
+    const before = mass[k - 1]
+    begin('crown', piece)
+    const points = dressed(piece, crown(piece))
     if (before && !piece.belt && !before.belt && Math.abs(before.top - piece.top) > 0.2) {
       const low = Math.min(before.top, piece.top), high = Math.max(before.top, piece.top), into = piece.top > before.top ? 1 : -1
-      const worn = step(piece.x0, low, high, into), wall = hewnWall(piece.x0) ?? worn, down = [...wall].reverse()
+      begin('step', piece)
+      const wall = hewnWall(piece.x0) ?? step(piece, low, high, into), down = [...wall].reverse()
       outline.push(...(into > 0 ? wall : down))
-      steps.push({ x: piece.x0, low, high, out: -into, line: down })
+      steps.push({ piece, x: piece.x0, low, high, out: -into, line: down, crest: into > 0 ? piece : before })
     }
     outline.push(...points)
-    if (!piece.belt) tops.push({ x0: piece.x0, x1: piece.x1, points })
+    if (!piece.belt) tops.push({ piece, x0: piece.x0, x1: piece.x1, points })
   })
-  const last = mass.at(-1), right = pitWall(last.x1, last.top, -1)
+  const last = mass.at(-1), right = pitWall('right', last, last.x1, -1)
   outline.push(...right)
   const path = new Path2D()
   follow(path, outline, true)
-  const walls = [left && { line: left, top: mass[0].top, out: -1 }, { line: right, top: last.top, out: 1 }].filter(Boolean)
+  const walls = [left && { piece: mass[0], line: left, out: -1 }, { piece: last, line: right, out: 1 }].filter(Boolean)
   return { x0: i ? mass[0].x0 : LEFT_WALL - 14, x1: last.x1, path, walls }
 })
 // Roots that hang out of the walls of the pits.
@@ -117,10 +123,12 @@ function root(line, top, out, y, long, width, free = 0.22) {
   }
   return { x, y, long, path, hairs, tip: mid[12], phase: next() * TAU, pull: starPull(x, y - long / 2) }
 }
-export const roots = lands.flatMap(({ walls }) => walls.flatMap(({ line, top, out }) => {
-  const wild = Array.from({ length: 9 }, () => root(line, top, out, top - pick(0.05, 0.9), pick(0.2, 0.95), pick(0.01, 0.036)))
-  return HANGING.get(line) ?? wild
+export const roots = lands.flatMap(({ walls }) => walls.flatMap(({ piece, line, out }) => {
+  const { top } = piece
+  begin(out > 0 ? 'right roots' : 'left roots', piece)
+  return HANGING.get(line) ?? Array.from({ length: 9 }, () => root(line, top, out, top - pick(0.05, 0.9), pick(0.2, 0.95), pick(0.01, 0.036)))
 }))
+begin('rock roots', PIECES[0])
 for (const y of [2.3, 2.9, 3.2, 4.1, 4.4, 5.2, 5.9, 6.6]) roots.push(root(ROCK, y, 1, y, pick(0.35, 1.1), pick(0.014, 0.036)))
 export const leanOf = ({ x, long, phase, pull }, time) => (wind(time, x) * 0.02 + Math.sin(time * 0.9 + phase) * 0.012 + pull) * long
 
@@ -131,8 +139,7 @@ const cellOf = (x) => {
   if (!cells.has(key)) cells.set(key, { x0: key * CELL, soil: new Path2D(), blades: [], front: [], plants: [], stones: [] })
   return cells.get(key)
 }
-// Nothing grows round the lever of the drum and before the foot of the oak.
-const CLEAR = [[DRUM.lever - 0.4, DRUM.lever + 0.4], [162.4, 164.8]]
+const [BARE, LOW, CLEAR] = ['bare', 'low', 'clear'].map((kind) => LANDS.flatMap((land) => land[kind]))
 const within = (list, x) => list.some(([a, b]) => x > a && x < b)
 // What would lie or grow there or where the stone is hewn is made as well, for its part of the chance, and left out.
 const lay = (list, x, thing) => bareStone(x) || within(CLEAR, x) || list.push(thing)
@@ -156,11 +163,12 @@ function rootlet(path, land, x, y, a, long, depth) {
   }
   follow(path, points)
 }
-function layers({ x0, x1, top }) {
+function layers(piece) {
+  const { x0, x1, top } = piece
   for (const depth of [0.24, 0.5, 0.92, 1.5, 2.3])
     for (let x = x0 + pick(0.05, 0.9); x < x1 - 0.3;) {
       const to = Math.min(x1 - 0.12, x + pick(0.4, 2.1)), line = [], { soil } = cellOf(x)
-      for (let at = x; at < to; at += 0.16) line.push([at, top - depth + rough(at * 0.9, depth * 7) * 0.07 + upturn(at)])
+      for (let at = x; at < to; at += 0.16) line.push([at, top - depth + rough(inSoil(piece, at) * 0.9, depth * 7) * 0.07 + upturn(at)])
       const buried = line.filter(([, y]) => y < top - 0.08)
       if (buried.length > 1) follow(soil, buried)
       x = to + pick(0.2, 1.3)
@@ -181,19 +189,11 @@ function bury(piece) {
 
 for (const crack of rockCracks(ROCK)) follow(cellOf(crack[0][0]).soil, crack)
 
-// Nothing grows where a machine works; along its way the grass stays short.
-const BARE = [
-  [BUTTON.x - 0.7, BUTTON.x + 0.7], [PLATE.x - 0.85, PLATE.x + 0.85], [LOG.x - 0.72, LOG.x + 0.72],
-  [98, 99.95], [SWING.crankX - 0.28, SWING.crankX + 0.28], [LEVER.x - 0.5, LEVER.x + 0.5],
-]
-const LOW = [
-  [CART.x - 1.2, -19], [CRATE_BANK.x0 + 1, CRATE_BANK.x1], [BED.x0, BED.x1], [THROW.home - 1.2, THROW.edge], [SLOPE.topX - SLOPE.far - 0.5, SLOPE.topX],
-]
-
 const PLANTS = createPlants(next)
-function plant({ x0, x1, top }) {
+function plant(piece) {
+  const { x0, x1, top, rails } = piece
   for (let x = x0 + 0.04; x < x1 - 0.04; x += pick(0.02, 0.09)) {
-    const lush = rough(x * 0.42, 1), low = within(LOW, x)
+    const lush = rough(inSoil(piece, x) * 0.42, 1), low = within(LOW, x)
     if (within(BARE, x) || next() > 0.5 + lush * 0.5) continue
     const h = (low ? 0.05 : 0.07) + next() ** 3 * (low ? 0.1 : 0.2 + Math.max(0, lush) * 0.3)
     const blade = { x, top, h, bend: (pick(-0.4, 0.4) + starPull(x, top) * 1.6) * h, w: 0.005 + h * 0.022 }
@@ -208,13 +208,18 @@ function plant({ x0, x1, top }) {
     if (within(BARE, x)) continue
     const r = 0.022 + next() ** 3 * 0.13
     const stone = pebble(x, top + r * 0.22, r, 0.62)
-    if (!within([[BED.x0, BED.x1]], x)) lay(cellOf(x).stones, x, stone)
+    if (!rails) lay(cellOf(x).stones, x, stone)
   }
 }
-for (const piece of PIECES) if (!piece.belt) { bury(piece); plant(piece) }
+for (const piece of PIECES) if (!piece.belt) {
+  begin('soil', piece)
+  bury(piece)
+  begin('plants', piece)
+  plant(piece)
+}
 
 // Turf that hangs over an edge: a sod with a torn underside, and long grass that has fallen over it.
-function sod(x, top, out) {
+function sod(piece, x, top, out) {
   const path = new Path2D(), hairs = new Path2D(), lip = pick(0.055, 0.08), at = ([u, v]) => [out * u, v]
   const torn = Array.from({ length: 16 }, (_, k) => [lip * (1 - k / 8) + pick(-0.008, 0.008), -(0.06 + next() ** 3 * 0.15)])
   follow(path, [[-0.4, 0], [-0.16, 0.012], [0, 0.01], [lip * 0.75, -0.014], [lip, -0.045], ...torn, [-0.4, -0.12]].map(at), true)
@@ -227,7 +232,7 @@ function sod(x, top, out) {
   }
   roots.push({ x, y: top, long: 0.35, path, hairs, tip: at([lip, -0.05]), phase: next() * TAU, pull: 0 })
   if (bareStone(x)) return
-  const crest = tops.find(({ x0, x1, points }) => (out > 0 ? x1 : x0) === x && Math.abs(points.at(out > 0 ? -1 : 0)[1] - top) < 0.05).points
+  const crest = tops.find((land) => land.piece === piece).points
   const round = [[0.045, -0.008], [lip, -0.045]].map(([u, v]) => [x + out * u, top + v])
   if (out > 0) crest.push(...round)
   else crest.unshift(...round.reverse())
@@ -246,14 +251,20 @@ function crumble({ x, low, high, out, line }) {
     roots.push(root(line, high, out, y, pick(0.12, 0.42), pick(0.009, 0.024), 0.055))
   }
 }
-for (const wall of steps) if (!tight(wall.x)) {
-  sod(wall.x, wall.high, wall.out)
+for (const wall of steps) if (!wall.piece.tight) {
+  begin('turf', wall.piece)
+  sod(wall.crest, wall.x, wall.high, wall.out)
   crumble(wall)
 }
-// The edges of the pits that no machine needs.
-for (const [x, out] of [[-4, 1], [-2.8, -1], [10, 1], [11.3, -1], [110.9, 1], [119.2, -1]])
-  sod(x, PIECES.find(({ x0, x1 }) => (out > 0 ? x1 : x0) === x).top, out)
-for (const piece of PIECES) if (piece.belt) layers(piece)
+for (const piece of PIECES) for (const end of piece.turf ?? []) {
+  begin(`${end} turf`, piece)
+  if (end === 'left') sod(piece, piece.x0, piece.top, -1)
+  else sod(piece, piece.x1, piece.top, 1)
+}
+for (const piece of PIECES) if (piece.belt) {
+  begin('bed', piece)
+  layers(piece)
+}
 for (const blade of TUFTS) cellOf(blade.x).blades.push(blade)
 const grown = roots.filter(({ x }) => !bareStone(x))
 

@@ -1,10 +1,12 @@
-import { BUTTON, GATE, GATE0, GATE1, GATE2, LEVER, PLATE, POSTS, UPPER } from '../world.js'
+import { AT } from '../way.js'
+import { BUTTON, GATE, GATE0, GATE2, LEVER } from '../world.js'
+import { GATES } from '../places/index.js'
 import { towards } from '../units.js'
-import { WAGONS } from '../wagons.js'
+import { WEIGHT as SCALE } from '../weight.js'
 import { INK, random } from './parts.js'
 import { box, sapling } from './craft.js'
-import { grain, hewn, part, stamp } from './tackle.js'
-import { pathOf, rect } from './shapes.js'
+import { grain, hewn } from './tackle.js'
+import { pathOf } from './shapes.js'
 
 const fullTravel = (gate) => gate.h - 0.6
 export const gateFoot = (gate, level) => gate.bottom + level * fullTravel(gate)
@@ -143,19 +145,6 @@ function drawGate(pen, gate, level, beam, quiver, pull) {
   })
 }
 
-// The gate behind the wagons stands on the very edge of the pit, so one post is spiked to the rock below.
-const FOOTHOLD = pathOf([
-  hewn([-POST, -0.95], [-POST, -0.3], 0.05, 0.074, 88),
-  box(-0.13, -0.3, 0.26, 0.032), box(-0.12, -0.72, 0.28, 0.032), box(-POST, -0.3, 0.1, 0.075), box(-POST, -0.72, 0.09, 0.075),
-], true)
-function drawFoothold(pen) {
-  pen.frame(GATE1.x, GATE1.bottom, 0, () => {
-    pen.g.fillStyle = INK
-    pen.g.fill(FOOTHOLD)
-    pen.bolts([[-POST, -0.3], [-POST, -0.72]], 0.013)
-  })
-}
-
 // The end of the lever winds its chain off a small drum. The big wheel on the same axle moves the gate 3.7 times as far.
 const DRUM = { r: WHEEL.r / 3.71 }
 DRUM.x = LEVER.x + LEVER.half - 0.1 + DRUM.r - GATE2.x
@@ -193,7 +182,7 @@ function layWire(gate, turns, end) {
   points.push([...end, 0])
   return { gate, turns, points, from: end[0] - 0.2, to: gate.x }
 }
-// `reach` is how far the last pole stands from its pulley, so that it never hides the catch at the plate.
+// `reach` is how far the last pole stands from its pulley, so that it never hides the catch at the button.
 function overPoles(gate, poles, end, reach = 0) {
   const y = gate.bottom + LOW_PULLEY.y - PULLEY * 2, last = end + PULLEY
   return {
@@ -204,16 +193,20 @@ function overPoles(gate, poles, end, reach = 0) {
     poles: [...poles, last + reach].map((x, i) => sapling(x, gate.bottom - 0.6, y + (x === last + reach && reach ? 0.05 : -0.05), 0.066, 0.042, 90 + i)),
   }
 }
-// The wire from the bell comes along the rail of the wagons, so only its last pulley is seen.
-function alongRail(gate, rail) {
+// A wire that comes along the ground: only its last pulley is seen.
+function alongRail(gate, rail, long) {
   const x = gate.x + LOW_PULLEY.x
-  return { ...layWire(gate, [{ x, y: rail + PULLEY, from: 0, to: -90, spin: -1, arm: gate.x - POST }], [x - 1, rail]), poles: [] }
+  return { ...layWire(gate, [{ x, y: rail + PULLEY, from: 0, to: -90, spin: -1, arm: gate.x - POST }], [x - long, rail]), poles: [] }
 }
+// The wire of the gate behind the plate comes straight from the lock of the dial, where a weight waits on the bolt.
+const LOW = { x: GATE.x + LOW_PULLEY.x, y: GATE.bottom + LOW_PULLEY.y, from: 0, to: -90, spin: -1, arm: GATE.x - POST }
+export const LOCK_WHEEL = { x: SCALE.x + SCALE.lock + PULLEY, y: LOW.y - PULLEY * 2, from: 90, to: 180, spin: 1, arm: SCALE.x + SCALE.dial }
 const WIRES = new Map([
-  [GATE0, overPoles(GATE0, [-49.4, -55.4], BUTTON.x - 0.62, -0.19)],
-  [GATE, overPoles(GATE, [], PLATE.x + 0.86)],
-  [GATE1, alongRail(GATE1, WAGONS.top - 0.37)],
+  [GATE0, overPoles(GATE0, [AT.belts + 36.6, AT.belts + 30.6], BUTTON.x - 0.62, -0.19)],
+  [GATE, { ...layWire(GATE, [LOW, LOCK_WHEEL], [LOCK_WHEEL.x - PULLEY, LOCK_WHEEL.y - 0.02]), poles: [] }],
 ])
+// This gate hangs on the lever and has none. Every other one gets a short wire that comes along the ground.
+for (const { gate } of GATES) if (gate !== GATE2 && !WIRES.has(gate)) WIRES.set(gate, alongRail(gate, gate.bottom + (gate.wire ?? 0.1), 0.17))
 
 // Splices every metre and a half show how far the wire has moved.
 function splices(points) {
@@ -265,11 +258,10 @@ function quiverOf(memory, gate, level, time) {
 }
 export function drawGates(pen, { sim, time }) {
   const memory = recall(sim, time)
-  for (const [gate, level] of [[GATE0, sim.gate0], [GATE, sim.gate], [GATE1, sim.gate1], [GATE2, sim.gate2]]) {
-    const quiver = quiverOf(memory, gate, level, time)
-    if (gate !== GATE2) drawWire(pen, WIRES.get(gate), level, quiver)
+  for (const { name, gate } of GATES) {
+    const level = sim[name], quiver = quiverOf(memory, gate, level, time)
+    if (WIRES.has(gate)) drawWire(pen, WIRES.get(gate), level, quiver)
     if (!pen.sees(gate.x - (gate === GATE2 ? 3.4 : 0.8), gate.x + 0.7)) continue
-    if (gate === GATE1) drawFoothold(pen)
     if (gate === GATE2) drawGate(pen, gate, level, HOIST.beam, quiver, (travel) => drawLeverPull(pen, travel))
     else drawGate(pen, gate, level, SHORT_BEAM, quiver)
   }
@@ -310,43 +302,9 @@ function drawButton(pen, sunk) {
     drawCatch(pen, { wire: -0.62, pivot: [-0.55, 0.115], arm: 0.066, side: 1 }, sunk)
   })
 }
-// A thick slab on iron blocks between two ramps: it moves only under a real load.
-const HEAVY = slab(PLATE.w / 2, 0.056, 0.012)
-const RAMP = [[0.712, -0.05], [0.712, 0.062], [0.722, 0.076], [0.745, 0.079], [0.99, 0.006], [0.99, -0.05]]
-const RIVETS = [-0.62, -0.31, 0, 0.31, 0.62].map((x) => [x, -0.03])
-function drawPlate(pen, sunk) {
-  const half = PLATE.w / 2, top = 0.08 - sunk
-  pen.frame(PLATE.x, PLATE.top - 0.08, 0, () => {
-    drawCatch(pen, { wire: 0.86, pivot: [0.768, 0.114], arm: 0.09, side: -1 }, sunk)
-    for (const x of [-0.6, -0.36, -0.12, 0.12, 0.36, 0.6]) pen.shape([[x - 0.07, -0.02], [x + 0.07, -0.02], [x + 0.04, top - 0.03], [x - 0.04, top - 0.03]])
-    pen.shape(HEAVY.map(([x, y]) => [x, y + top]))
-    pen.trace([[[-half + 0.02, top - 0.014], [half - 0.02, top - 0.014]]], 0.007)
-    pen.bolts(RIVETS.map(([x, y]) => [x, y + top]), 0.011)
-    for (const s of [-1, 1]) {
-      const ramp = RAMP.map(([x, y]) => [s * x, y])
-      pen.shape(ramp)
-      pen.edge(ramp.slice(1, 5), 0.009)
-    }
-    pen.edge([[-half + 0.04, top - 0.003], [half - 0.05, top - 0.003]], 0.01)
-  })
-}
-// The two posts before the gate: the farther one stands a little aside, so that light is seen between them.
-const PAIR = part(({ shape, line, rivets }) => {
-  const { x, w, h } = POSTS, foot = UPPER - 0.2, top = UPPER + h
-  for (const [at, wide, high, seed] of [[x + 0.16, w * 0.78, top - 0.045, 3], [x, w, top, 5]]) {
-    shape(hewn([at, foot], [at, high - 0.02], wide, wide * 0.94, seed, 0.12))
-    shape([[at - wide * 0.47, high - 0.03], [at + wide * 0.47, high - 0.03], [at + wide * 0.3, high], [at - wide * 0.34, high - 0.004]])
-    line(...grain([at, UPPER + 0.05], [at, high - 0.13], wide * 0.8, seed))
-    shape(rect(at - wide * 0.53, high - 0.115, at + wide * 0.53, high - 0.075))
-    line([[at - wide * 0.5, high - 0.115], [at + wide * 0.5, high - 0.115]], [[at - wide * 0.5, high - 0.075], [at + wide * 0.5, high - 0.075]])
-    rivets([[at - wide * 0.2, high - 0.095]], 0.007)
-  }
-})
 export function drawPlates(pen, { sim, time }) {
   const memory = recall(sim, time), step = Math.max(0, time - memory.time) * 0.8
   memory.time = time
   memory.button = towards(memory.button, sim.onButton ? TREAD_UP - TREAD_DOWN : 0, step)
   if (pen.sees(BUTTON.x - 1, BUTTON.x + 1)) drawButton(pen, memory.button)
-  if (pen.sees(PLATE.x - 1, PLATE.x + 1)) drawPlate(pen, sim.plateSag)
-  if (pen.sees(POSTS.x - 1, POSTS.x + 1)) stamp(pen, PAIR)
 }

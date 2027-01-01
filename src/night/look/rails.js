@@ -1,6 +1,12 @@
 import { CART, cartSeat } from '../cart.js'
+import { number } from '../lessons.js'
+import { EYE, drawGangway, drawHook, drawPost, drawRack } from './cartpost.js'
+import { smooth } from './ease.js'
+import { wind } from './parts.js'
+import { drawSign } from './sign.js'
+import { TUG, drawTassel, tasselGrip } from './tassel.js'
 import { drawPiece, drawSpring, join, piece, placed, plankEnds, strap, timber } from './joinery.js'
-import { arc, mirror, rect, ring } from './shapes.js'
+import { mirror, rect, ring } from './shapes.js'
 
 // The overhead line of chapter 3: a rail on chairs on a slender timber, hung from posts by iron stays. An endless rope
 // pulls the trolley; it comes back inside the beam and turns round a sheave at either end.
@@ -155,31 +161,18 @@ const END = join(
     bolts: [[0.878, 0.93]],
   },
 )
-const EYE = { solids: [ring(0, 0.945, 0.034), rect(-0.012, 0.88, 0.012, 0.93)], lines: [ring(0, 0.945, 0.02, 10)] }
-const QUADRANT = {
-  solids: [[[-0.11, 0.9], [0.11, 0.9], ...arc(0, 0.9, 0.105, 0.25, Math.PI - 0.25, 12)]],
-  lines: [arc(0, 0.9, 0.08, 0.35, Math.PI - 0.35, 12)],
-}
+const LOOP = { solids: [ring(0, 0.945, 0.034), rect(-0.012, 0.88, 0.012, 0.93)], lines: [ring(0, 0.945, 0.02, 10)] }
 const DECK = piece(join(
   timber([-0.875, 0.819], [0.875, 0.819], 0.078, { seed: 9, wear: 0.03, flat: 1 }),
   plankEnds(-CART.half, CART.half, CART.top, 0.046, 12, 11),
   ...[-0.62, 0.17, 0.62].map((x) => strap(x - 0.02, LOW, x + 0.02, 0.862, [[x, 0.82]])),
-  END, placed(END, 0, -1), placed(EYE, -0.8), placed(EYE, 0.8), placed(QUADRANT, CART.lever),
+  END, placed(END, 0, -1), placed(LOOP, -0.8), placed(LOOP, 0.8),
 ))
-const HAND = piece({
-  solids: [[
-    [-0.018, -0.02], [0.018, -0.02], [0.011, 0.36], [0.02, 0.385], [0.023, 0.49],
-    [0.012, 0.512], [-0.012, 0.512], [-0.023, 0.49], [-0.02, 0.385], [-0.011, 0.36],
-  ]],
-  lines: [[[-0.012, 0.4], [-0.014, 0.49]], [[0.004, 0.4], [0.004, 0.495]]],
-  bolts: [[0, 0, 0.02]],
-})
-const HINGE = 0.93
-const handAngle = (raise) => 0.4 * (raise * 2 - 1)
-// The place where a hand holds the lever of the gondola.
-export function cartGrip(sim) {
-  const a = handAngle(records.get(sim)?.raise ?? 0), { x } = cartSeat(sim.cart)
-  return { x: x + CART.lever - Math.sin(a) * 0.45, y: HINGE + Math.cos(a) * 0.45 }
+// The place where a hand holds the cord of the gondola.
+const CORD = 0.74
+const pulledAt = ({ state, time }) => (state === 'run' ? TUG * smooth(time / 0.14) : state === 'stopped' ? TUG : 0)
+export function cartGrip({ cart }) {
+  return { x: cartSeat(cart).x + CART.cord, y: tasselGrip(EYE.bar, CORD, pulledAt(cart)) }
 }
 const TRIP = { y: 0.808, long: 0.145, r: 0.026, latched: 1.46 }
 const ARM = piece({
@@ -187,7 +180,7 @@ const ARM = piece({
   bolts: [[0, -TRIP.long, 0.014], [0, 0, 0.018]],
 })
 
-function drawDeck(pen, x, { raise, trip }) {
+function drawDeck(pen, x, { trip }) {
   pen.frame(x, 0, 0, () => {
     drawPiece(pen, DECK)
     pen.g.lineCap = 'round'
@@ -195,7 +188,6 @@ function drawDeck(pen, x, { raise, trip }) {
     pen.g.lineCap = 'butt'
     pen.edge([[-CART.half, CART.top - 0.005], [CART.half, CART.top - 0.005]], 0.01)
   })
-  pen.frame(x + CART.lever, HINGE, handAngle(raise), () => drawPiece(pen, HAND))
   pen.frame(x, TRIP.y, -trip, () => drawPiece(pen, ARM))
 }
 // The rods carry the floor. The wire beside the right one lets the weight of the brake down when the arm is tripped.
@@ -204,6 +196,12 @@ function drawHangers(pen, x, trolley, { raise }, tilt) {
   const pin = (side) => [trolley + side * 0.45 * c + 0.055 * s, KING + side * 0.45 * s - 0.055 * c]
   const eyeOf = (side) => [x + side * 0.8, 0.965]
   for (const side of [-1, 1]) drawRod(pen, pin(side), eyeOf(side), 0.03, 0.36, 0.11)
+  // A bar between them carries the eye for the hook, and the cord.
+  const level = (side) => between(pin(side), eyeOf(side), (KING - EYE.bar) / (KING - 0.965))
+  pen.line([level(-1), level(1)], 0.03)
+  pen.line(ring(x, EYE.y, EYE.r, 16), 0.024)
+  pen.shape([[x - 0.045, EYE.bar - 0.022], [x + 0.045, EYE.bar - 0.022], [x + 0.02, EYE.bar + 0.045], [x - 0.02, EYE.bar + 0.045]])
+  pen.bolts([level(-1), level(1), [x, EYE.bar]], 0.012)
   const rod = (t) => between(pin(1), eyeOf(1), t)
   const beside = (t) => {
     const [px, py] = rod(t)
@@ -221,22 +219,23 @@ function drawHangers(pen, x, trolley, { raise }, tilt) {
 // What the moving parts remember between two pictures; a new world starts with a new record.
 const records = new WeakMap()
 const STEP = 1 / 120
-const STILL = { v: 0, lead: 0, pull: 0, raise: 0, fall: 0, free: 0, trip: 0, swing: 0, press: 0, spring: 0, knock: 9 }
-// The hand needs this long to reach the lever.
+const STILL = { v: 0, lead: 0, pull: 0, raise: 0, fall: 0, free: 0, trip: 0, swing: 0, press: 0, spring: 0, knock: 9, hook: 0, drop: 0, plank: 0, sink: 0 }
+// The hand needs this long to reach the cord.
 const GRASP = 0.12
 function recall(sim, time, shoe) {
-  const { cart } = sim, rel = shoe - cart.s
-  if (!records.has(sim)) records.set(sim, { ...STILL, time, rel })
+  const { cart } = sim, rel = shoe - cartSeat(cart).x
+  if (!records.has(sim)) records.set(sim, { ...STILL, hook: cart.hooked ? 1 : 0, plank: cart.hooked ? 1 : 0, time, rel })
   const m = records.get(sim), left = Math.max(0, Math.min(0.1, time - m.time)), jump = cart.v - m.v
   // The rail stops with the rope, the wall stops only the floor: then the trolley runs on.
-  if (Math.abs(jump) > 1) m.pull += cart.s >= CART.wall ? Math.min(1.5, -jump * 0.3) : jump * 0.3
+  if (Math.abs(jump) > 1) m.pull += cart.hit ? Math.min(1.5, -jump * 0.3) : jump * 0.3
   if (rel < 0.07 && m.rel >= 0.07 && cart.v > 0) m.knock = 0
   for (let t = left; t > 1e-6; t -= STEP) settle(m, cart, m.rel + ((rel - m.rel) * (left - t)) / left, Math.min(t, STEP))
   return Object.assign(m, { time, v: cart.v, rel })
 }
 function settle(m, cart, rel, dt) {
-  const latched = cart.brakeFrom !== null, closed = cart.state === 'ready' || latched
-  const pushed = cart.state !== 'run' ? 0 : latched ? -CART.brake * Math.min(1, cart.v) : CART.boost
+  // In the experiment the arm is folded up: the gondola passes the shoe, and a tether draws it back.
+  const latched = cart.braked, closed = cart.state === 'ready' || latched
+  const pushed = cart.state !== 'run' ? 0 : latched ? -cart.q.b * Math.min(1, cart.v) : cart.q.a
   m.pull += (25 * (pushed * 0.09 - m.lead) - 4 * m.pull) * dt
   m.lead += m.pull * dt
   // The weight falls freely and jumps once on the shut pads; it is raised by hand, evenly.
@@ -246,13 +245,21 @@ function settle(m, cart, rel, dt) {
   if (m.raise < 0) Object.assign(m, { raise: 0, fall: m.fall < -2 ? -m.fall * 0.3 : 0 })
   m.swing += (90 * ((latched ? TRIP.latched : 0) - m.trip) - 6 * m.swing) * dt
   m.trip += m.swing * dt
-  const side = Math.sign(m.rel - rel)
+  const side = cart.state === 'trial' || cart.state === 'home' ? 0 : Math.sign(m.rel - rel)
   for (let i = 0; i < 40 && side && blocked(m.trip, rel); i++) Object.assign(m, { trip: m.trip + 0.04 * side, swing: 0 })
-  const needed = Math.max(0, cart.s - CART.wall + BUFFER.long)
+  const needed = Math.max(0, cart.post + cart.s - CART.wall + BUFFER.long)
   m.spring += (-1500 * m.press - 9 * m.spring) * dt
   m.press += m.spring * dt
   if (m.press < needed) Object.assign(m, { press: needed, spring: cart.v })
   m.knock += dt
+  // The hook falls on its chain and jumps once in the eye.
+  m.drop = cart.hooked ? m.drop + 30 * dt : 0
+  m.hook = Math.max(0, m.hook + m.drop * dt)
+  if (cart.hooked && m.hook > 1) Object.assign(m, { hook: 1, drop: m.drop > 2 ? -m.drop * 0.25 : 0 })
+  // The board on the ledge tips over and jumps once on the floor of the gondola.
+  m.sink = cart.hooked ? m.sink + (2 + 22 * m.plank) * dt : 0
+  m.plank = Math.max(0, m.plank + m.sink * dt)
+  if (cart.hooked && m.plank > 1) Object.assign(m, { plank: 1, sink: m.sink > 1.5 ? -m.sink * 0.2 : 0 })
 }
 
 // The brake shoe carries a springy rod with a knob; the knob knocks the arm under the floor.
@@ -290,23 +297,25 @@ function drawBuffer(pen, press) {
   pen.shape(face)
   pen.rim(face, 0.014)
 }
-// An iron pin driven into the earth at either end of the groove, against which the shoe comes to rest.
-const PIN = {
-  solids: [[[-0.03, -0.12], [0.02, -0.12], [0.034, 0.13], [0.05, 0.135], [0.052, 0.17], [-0.026, 0.176], [-0.028, 0.14], [-0.012, 0.134]]],
-  lines: [[[0.006, 0], [0.016, 0.12]]],
-}
-const PINS = [piece(placed(PIN, CART.x + CART.groove.from - 0.31)), piece(placed(PIN, CART.x + CART.groove.to + 0.31, -1))]
-
 export function drawGondola(pen, { sim, poses, time }) {
   if (!pen.sees(FROM - 1, TO + 1)) return
   const { x } = poses.get(sim.cartBody) ?? cartSeat(sim.cart), shoe = poses.get(sim.things.find((t) => t.id === 'shoe').body)
-  const m = recall(sim, time, shoe.x - CART.x), trolley = x + m.lead, tilt = 0.28 * m.lead
+  const m = recall(sim, time, shoe.x), trolley = x + m.lead, tilt = 0.28 * m.lead
+  drawRack(pen, sim)
   drawLine(pen, trolley - CART.x)
-  for (const pin of PINS) drawPiece(pen, pin)
+  drawPost(pen, sim, x, time)
+  drawHook(pen, m.hook)
   drawBuffer(pen, m.press)
+  drawGangway(pen, m.plank)
   drawRodOfShoe(pen, shoe, m.knock)
   if (!pen.sees(x - 1.5, x + 1.5)) return
   drawTrolley(pen, trolley, trolley - CART.x, m.raise, tilt)
   drawHangers(pen, x, trolley, m, tilt)
   drawDeck(pen, x, m)
+  const { cart } = sim, sway = wind(time, x) * 0.012 - m.lead * 0.5
+  drawTassel(pen, x + CART.cord, EYE.bar, CORD, pulledAt(cart), sway)
+  pen.frame(trolley, KING, tilt, () => {
+    for (const side of [-0.3, 0.3]) pen.chain([[side, -0.09], [side, -0.24]], 0, 0.05)
+    drawSign(pen, 0, -0.22, ['разгон', `${number(cart.q.a)} м/с²`], { seed: 5, size: 0.22 })
+  })
 }

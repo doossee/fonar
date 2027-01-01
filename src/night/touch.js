@@ -1,5 +1,4 @@
 import RAPIER from '@dimforge/rapier2d-compat'
-import { WAGONS } from './wagons.js'
 import { PLAYER } from './world.js'
 
 // What the hero can feel: the ground under the soles, the thing they lean on and the room around them.
@@ -21,7 +20,7 @@ export function findGround(sim) {
     }
   }
   sim.groundBody = found?.parent() ?? null
-  const rising = sim.groundBody?.handle === sim.liftBody.handle ? sim.lift.v : 0
+  const rising = sim.risers.find(([body]) => body.handle === sim.groundBody?.handle)?.[1].v ?? 0
   sim.grounded = !!found && sim.player.linvel().y - rising < 1
   sim.belt = found ? sim.belts.find((b) => b.collider.handle === found.handle) ?? null : null
   sim.groundThing = found ? sim.things.find((t) => t.collider.handle === found.handle) ?? null : null
@@ -78,5 +77,3 @@ export function groundEnds(sim, far = 0.6) {
   }
   return { left: end(-1), right: end(1) }
 }
-// Where the bar of the other wagon is, seen from the hero.
-export const barGap = (sim) => sim.player.translation().x - sim.otherBody.translation().x - WAGONS.half
